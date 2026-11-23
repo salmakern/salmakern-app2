@@ -344,6 +344,8 @@ function buildOrdreDetail() {
         <div id="ombyggingBoks_${o.id}">${ombyggingBoksHTML(o)}</div>
       </div>
 
+      ${(() => { try { return typeof monteringKortHTML === 'function' ? monteringKortHTML(o) : ''; } catch (e) { console.error('monteringKortHTML:', e); return ''; } })()}
+
       <div class="card">
         <div class="h">Varer fra lager</div>
         <div id="ordreLagerbruk_${o.id}" style="margin-top:8px"></div>

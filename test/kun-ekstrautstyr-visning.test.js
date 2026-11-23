@@ -14,6 +14,12 @@ import { byggReferanser, vanligRad, medOpptak, ID_VANLIG } from './helpers/kun-v
 // koden på origin/main 8f6f52d FØR visningen ble endret. Testen bygger de samme referansene mot dagens kode og krever byte-lik HTML.
 // Slik lages fixturen på nytt (bare hvis en vanlig ordre bevisst skal se annerledes ut): sjekk ut koden som skal være fasit, kjør
 // `byggReferanser(lastApp(rot))` fra test/helpers/kun-visning-scenarier.js og skriv resultatet som JSON med JSON.stringify(ref, null, 1).
+//
+// Regenerert 2026-11-23 (gren henger/monteringsveiledning): et nytt "Monteringsveiledning"-kort i ordredetaljen (js/montering.js,
+// monteringKortHTML()) er en BEVISST endring som gjelder ALLE bil-ordrer (ikke bare "kun ekstrautstyr"), så fixturen måtte oppdateres -
+// diffen mot forrige versjon er bekreftet å være NØYAKTIG det nye kortet (ett sted per detalj-scenario: detaljAdmin/detaljAnsatt/
+// detaljGodkjenner/detaljEnkel/detaljNyAdmin), ingenting annet. detaljLeveranse er uendret (leveranser tegnes av buildLeveranseDetail,
+// som ikke har fått kortet).
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REFERANSE = JSON.parse(readFileSync(path.join(__dirname, 'fixtures/kun-visning-referanse-vanlig.json'), 'utf8'));

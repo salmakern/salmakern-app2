@@ -22,6 +22,7 @@ if (typeof window !== 'undefined') {
 function showPage(id, btn) {
   if (id === 'ordre') activeOrdreId = null;
   if (id === 'lager') aktivVareId = null;
+  if (id === 'montering') monteringAktivId = null;
   document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
   document.getElementById(id).classList.add('active');
   document.querySelector('.wrap').classList.toggle('full', id === 'admin');
@@ -33,6 +34,7 @@ function showPage(id, btn) {
   if (id==='arkiv')    renderArkiv();
   if (id==='lager')    { aktivKategori=null; oppskriftAktivModell=null; document.getElementById('lagerListeView').style.display='block'; document.getElementById('kategoriDetaljView').style.display='none'; document.getElementById('vareDetaljView').style.display='none'; document.getElementById('oppskriftModellerView').style.display='none'; document.getElementById('oppskriftModellDetaljView').style.display='none'; renderLagerListe(); }
   if (id==='mer')      renderMer();
+  if (id==='montering') renderMontering();
   if (id==='fakturering') renderFakturering();
   if (id==='admin')    { document.getElementById('adminArkHovedView').style.display='block'; document.getElementById('adminHelsesjekkView').style.display='none'; renderAdminArk(true); }
   renderGlobalLavLagerVarsel();
@@ -45,6 +47,12 @@ function renderAll() {
   [renderOversikt, renderArkiv, renderMer, renderOrdreList, renderGlobalLavLagerVarsel, renderHms].forEach(fn => {
     try { fn(); } catch(e) { console.error('renderAll: ' + fn.name + ' feilet:', e); }
   });
+  // Egen guard (ikke i lista over): montering.js er et nytt, eget skript lastet SIST i
+  // salmakern.html - en gammel, bufret versjon av siden (uten script-taggen) skal aldri
+  // kaste her, bare la være å oppdatere en fane den ikke kjenner til ennå.
+  if (typeof renderMontering === 'function') {
+    try { renderMontering(); } catch (e) { console.error('renderAll: renderMontering feilet:', e); }
+  }
 }
 
 function renderOrdreList() {

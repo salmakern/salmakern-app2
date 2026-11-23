@@ -444,6 +444,7 @@ canvas{border:1px solid #27272a;border-radius:12px;touch-action:none;background:
         <button class="tab" id="timerTab" onclick="showPage('timer',this)">Timer</button>
         <button class="tab" onclick="showPage('arkiv',this)">Ordrearkiv</button>
         <button class="tab" id="lagerTab" onclick="showPage('lager',this)">Lager</button>
+        <button class="tab" id="monteringTab" onclick="showPage('montering',this)">Montering</button>
         <button class="tab" onclick="showPage('mer',this)">Mer</button>
         <button class="tab" id="adminTab" style="display:none" onclick="showPage('admin',this)">Admin</button>
         <button class="tab" id="faktureringTab" style="display:none" onclick="showPage('fakturering',this)">Fakturering</button>
@@ -866,6 +867,30 @@ canvas{border:1px solid #27272a;border-radius:12px;touch-action:none;background:
           <div class="h">Historikk</div>
           <div id="vareHistorikkListe" style="margin-top:8px"></div>
         </div>
+      </div>
+    </section>
+
+    <!-- ── MONTERING ── -->
+    <section id="montering" class="page">
+      <div id="monteringListeView">
+        <div class="card">
+          <div class="row" style="flex-wrap:wrap;gap:10px;align-items:flex-start">
+            <div style="min-width:0">
+              <div class="h">Monteringsveiledninger</div>
+              <div class="muted small" style="margin-top:2px">Hvordan utstyr og innredning er montert/satt sammen under en ombygging - bilder og tekst per modell.</div>
+            </div>
+            <div id="monteringNyBtnWrap"></div>
+          </div>
+          <div style="margin-top:12px">
+            <input id="monteringSokInput" type="search" placeholder="Søk modell..." oninput="renderMonteringListe()" style="width:100%;background:#0f0f12;color:#f4f4f5;border:1px solid #27272a;border-radius:12px;padding:10px 13px;font-size:14px">
+          </div>
+        </div>
+        <div id="monteringListe" style="margin-top:12px"></div>
+      </div>
+
+      <div id="monteringDetaljView" style="display:none">
+        <button class="btn sm" style="margin-bottom:10px" onclick="tilbakeMonteringListe()">← Alle veiledninger</button>
+        <div id="monteringDetaljInnhold"></div>
       </div>
     </section>
 
@@ -1852,6 +1877,22 @@ canvas{border:1px solid #27272a;border-radius:12px;touch-action:none;background:
   </div>
 </div>
 
+<div class="modal" id="nyMontering">
+  <div class="modal-box">
+    <div class="h" id="mvTittelLabel">Ny monteringsveiledning</div>
+    <input type="hidden" id="mvEditId" value="">
+    <label style="margin-top:12px">Modell *</label>
+    <input id="mvModell" list="monteringModellDatalist" placeholder="f.eks. KIA EV9">
+    <datalist id="monteringModellDatalist"></datalist>
+    <label>Undertittel (valgfri - f.eks. "Standard ombygging" eller "180 graders seter")</label>
+    <input id="mvTittel">
+    <div style="margin-top:14px;display:flex;gap:8px">
+      <button class="btn red" onclick="lagreMonteringInfo()">Lagre</button>
+      <button class="btn" onclick="closeModal('nyMontering')">Avbryt</button>
+    </div>
+  </div>
+</div>
+
 <div class="modal" id="nyAvvik">
   <div class="modal-box">
     <div class="h">Meld avvik</div>
@@ -2010,6 +2051,7 @@ canvas{border:1px solid #27272a;border-radius:12px;touch-action:none;background:
 <script src="js/skal-paa-bilen.js"></script>
 <script src="js/fakturering.js"></script>
 <script src="js/epost-bestilling.js"></script>
+<script src="js/montering.js"></script>
 <!-- Ansatt-detalj modal -->
 <div class="modal" id="ansattDetaljModal">
   <div class="modal-box" style="max-width:520px;width:95%">

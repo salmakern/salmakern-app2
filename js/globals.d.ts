@@ -26,6 +26,7 @@ declare let S: {
   beskjeder: any[];
   kontakter: any[];
   utstyrMaler: any[];
+  monteringsveiledninger: any[];
   hmsAvvik: any[];
   hmsRisikovurderinger: any[];
   hmsStoffkartotek: any[];

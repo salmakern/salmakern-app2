@@ -464,7 +464,7 @@ const FOTO_SIDER = {
 };
 
 let db = null;
-let S  = {ansatte:[], ordrer:[], timer:[], flater:[], dagensPIN:'1234', nextId:100, gps:{lat:null,lng:null,radius:300}, beskjeder:[], kontakter:[], utstyrMaler:[], drivstoffSatser:[], biltilsynReisetider:[], moter:[], godkjennerMeldinger:[], hmsAvvik:[], hmsRisikovurderinger:[], hmsStoffkartotek:[], hmsVernerunder:[], hmsVernerundeMal:null, hmsHandbok:null, timesatsKr:null, lagerForslagAktiv:false};
+let S  = {ansatte:[], ordrer:[], timer:[], flater:[], dagensPIN:'1234', nextId:100, gps:{lat:null,lng:null,radius:300}, beskjeder:[], kontakter:[], utstyrMaler:[], drivstoffSatser:[], biltilsynReisetider:[], moter:[], godkjennerMeldinger:[], hmsAvvik:[], hmsRisikovurderinger:[], hmsStoffkartotek:[], hmsVernerunder:[], hmsVernerundeMal:null, hmsHandbok:null, timesatsKr:null, lagerForslagAktiv:false, monteringsveiledninger:[]};
 let me = null;
 // Timeren som håndhever ansatte.okt_maks_minutter klient-side (ren UX - selve håndhevingen
 // skjer server-side i current_ansatt()/hent_innlogget_ansatt() uansett). Satt/fornyet i
@@ -561,6 +561,7 @@ window.addEventListener('DOMContentLoaded', async () => {
     S.biltilsynReisetider = S.biltilsynReisetider || [];
     S.beskjeder        = S.beskjeder        || [];
     S.kontakter        = S.kontakter        || [];
+    S.monteringsveiledninger = S.monteringsveiledninger || [];
     S.standardtider    = S.standardtider    || {};
     S.timesatsKr       = S.timesatsKr       ?? null;
     S.lagerForslagAktiv = !!S.lagerForslagAktiv;
@@ -632,11 +633,12 @@ function tallEtterPrefiks(prefiks, id) {
   return m ? Number(m[1]) : 0;
 }
 const NEXTID_TAK = 10000000; // godt over høyeste ekte ID (990033), godt under Postgres sin 'integer'-grense
-function beregnNextId(ansatte, timer, utstyrMaler) {
+function beregnNextId(ansatte, timer, utstyrMaler, monteringsveiledninger) {
   const alleIds = [
     ...(ansatte||[]).map(a=>Number(a.id)||0),
     ...(timer||[]).map(t=>tallEtterPrefiks('t', t.id)),
-    ...(utstyrMaler||[]).map(m=>tallEtterPrefiks('u', m.id))
+    ...(utstyrMaler||[]).map(m=>tallEtterPrefiks('u', m.id)),
+    ...(monteringsveiledninger||[]).map(m=>tallEtterPrefiks('mv', m.id))
   ].filter(n => n <= NEXTID_TAK);
   return Math.max(100, ...alleIds) + 1;
 }
@@ -781,12 +783,13 @@ async function loadFromSupabase() {
     S.biltilsynReisetider = sR.data?.biltilsyn_reisetider || [];
     S.beskjeder      = sR.data?.beskjeder       || [];
     S.kontakter      = sR.data?.kontakter       || [];
+    S.monteringsveiledninger = sR.data?.monteringsveiledninger || [];
     S.standardtider  = sR.data?.standardtider   || {};
     S.timesatsKr     = sR.data?.timesats_kr     ?? null;
     S.lagerForslagAktiv = !!sR.data?.lager_forslag_aktiv;
   }
   // Sett nextId til høyere enn alle eksisterende ID-er (se beregnNextId() over).
-  S.nextId = beregnNextId(S.ansatte, S.timer, S.utstyrMaler);
+  S.nextId = beregnNextId(S.ansatte, S.timer, S.utstyrMaler, S.monteringsveiledninger);
   if (!sR.error) {
     // Fiks duplikat-ID-er i utstyrMaler
     let malIdFikset = false;
@@ -1478,7 +1481,9 @@ function subscribeRealtime() {
       if ('standardtider' in row) S.standardtider = row.standardtider || {};
       if ('timesats_kr' in row) S.timesatsKr = row.timesats_kr ?? null;
       if ('lager_forslag_aktiv' in row) { S.lagerForslagAktiv = !!row.lager_forslag_aktiv; if (typeof oppdaterLagerHylleModaler === 'function') oppdaterLagerHylleModaler(); }
+      if ('monteringsveiledninger' in row) S.monteringsveiledninger = row.monteringsveiledninger || [];
       if (me) renderMer();
+      if (me && typeof renderMontering === 'function') renderMontering();
     })
     .subscribe(async (status, err) => {
       dokLogg('rt_status', {status});
@@ -1614,7 +1619,7 @@ function defaultData() {
     gps: {lat:null, lng:null, radius:300},
     timesatsKr: null,
     lagerForslagAktiv: false,
-    beskjeder: [], kontakter: [], hms: [], utstyrMaler: [], drivstoffSatser: [], biltilsynReisetider: []
+    beskjeder: [], kontakter: [], hms: [], utstyrMaler: [], drivstoffSatser: [], biltilsynReisetider: [], monteringsveiledninger: []
   };
 }
 
