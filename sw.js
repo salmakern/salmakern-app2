@@ -113,7 +113,9 @@
 // v108 - ny fane «Montering»: monteringsveiledninger (bilder + tekst) per modell, admin redigerer, alle ansatte kan lese;
 // snarvei fra ordredetaljen («Montering»-kortet). Ny kolonne innstillinger.monteringsveiledninger (migrasjon IKKE kjørt ennå,
 // se supabase/migrations/20261123100000_monteringsveiledninger.sql) - uten den fungerer siden, men lagring feiler synlig.
-const CACHE = 'salmakern-v108';
+// v109 - Montering: lagring via RPC lagre_monteringsveiledninger (migrasjon 20261128100000, IKKE kjørt ennå), så sletting
+// av den SISTE veiledningen ikke lenger reverseres stille av beskytt_innstillinger_lister.
+const CACHE = 'salmakern-v109';
 const BILDE_CACHE = 'salmakern-bilder-v1';
 const STATIC = [
   '/manifest.json',

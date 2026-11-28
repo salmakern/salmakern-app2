@@ -1,3 +1,7 @@
+-- KJØRT mot produksjon (bekreftet 2026-11-28 ved direkte spørring: kolonnen
+-- innstillinger.monteringsveiledninger og triggerutvidelsen finnes). Merk: tom-liste-grenen for
+-- monteringsveiledninger i triggeren under er endret av 20261128100000_tillat_tom_liste_markering.sql.
+-- Opprinnelig notat:
 -- IKKE KJØRT ENNÅ (skrevet 2026-11-23, kjøres etter Henriks eget ja - se CLAUDE.md,
 -- "Database"/"Kjente begrensninger i dette utviklingsmiljøet": npx supabase db query --linked
 -- --project-ref qoqpenbfdxeduylxirwk --file <denne filen>).

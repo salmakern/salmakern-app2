@@ -11,8 +11,9 @@
 // Datastruktur (speiler utstyr_maler/lager_oppskrifter-mønsteret, se CLAUDE.md "Etablerte
 // mønstre" og js/ansatte-utstyr.js): ÉN jsonb-liste i den samme singleton-raden
 // innstillinger (id=1), kolonne monteringsveiledninger (migrasjon
-// supabase/migrations/20261123100000_monteringsveiledninger.sql - IKKE kjørt ennå, se
-// filen for rollback/rekkefølge). Lagres med en EGEN, MÅLRETTET update (saveMontering-
+// supabase/migrations/20261123100000_monteringsveiledninger.sql - kjørt, bekreftet 2026-11-28;
+// skrives via RPC-en lagre_monteringsveiledninger fra 20261128100000_tillat_tom_liste_markering.sql,
+// se filene for rollback/rekkefølge). Lagres med en EGEN, MÅLRETTET skriving (saveMontering-
 // sveiledninger() under) - ALDRI via den generelle saveInnstillinger() i ansatte-
 // utstyr.js - av nøyaktig samme grunn som saveGPS()/saveDagensPin()/saveTimesatsKr() der:
 // en annen admins nylig lagrede veiledning skal aldri kunne overskrives av en utdatert
@@ -70,7 +71,10 @@ function saveMonteringsveiledninger() {
   ignorerRealtimeInnstillinger = true;
   clearTimeout(ignorerRealtimeInnstillingerTimer);
   ignorerRealtimeInnstillingerTimer = setTimeout(() => { ignorerRealtimeInnstillinger = false; }, 10000);
-  db.from('innstillinger').update({ monteringsveiledninger: S.monteringsveiledninger || [] }).eq('id', 1)
+  // Via RPC (migrasjon 20261128100000_tillat_tom_liste_markering.sql), ikke en direkte update:
+  // beskyttelsestriggeren på innstillinger reverserte ellers STILLE en lagring som sletter den
+  // SISTE veiledningen (ikke-tom -> tom liste). RPC-en setter markeringen app.tillat_tom_liste.
+  db.rpc('lagre_monteringsveiledninger', { p_liste: S.monteringsveiledninger || [] })
     .then(r => { if (r.error) console.error('Monteringsveiledning-lagring feil:', r.error.message); });
 }
 function monteringMerkOppdatert(g) {
