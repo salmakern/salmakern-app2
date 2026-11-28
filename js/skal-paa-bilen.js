@@ -248,6 +248,133 @@ function produktlisteManglerDeler(r) {
   return (r.ingredienser || []).filter(i => { const v = (S.lagervarer || []).find(x => x.id === i.vareId); return !v || Number(v.antall) < Number(i.antall); }).length;
 }
 
+// ── Synk: «Utstyr - Skal ha etter visning» (Henrik 27.11.2026) ─────────────────────────────────────────────────────
+// Navnet på hvert aktivt produkt i «Skal på bilen» står som egen linje i o.utstyr.skalHa (fritekstfeltet den som klargjør bilen leser), med
+// «× N» når antall > 1. Ikke selve ombyggingen (en rad med rolle: ombygging/personbil/Lafinto, eller kilde 'ombygging'): samme regel som den
+// gamle avkrysningen (oppdaterSkalHaForOppskrift, «kun Ekstra utstyr»), men uten de gamle per-modell-unntakene. Dørbeskyttere (kilde 'deler') er med.
+// Full avstemming hver gang (synkProduktliste kjører på hver opptegning). o.utstyr.skalHaAuto er linjene automatikken har «tatt»: lagt inn selv
+// mens produktet er på lista. Bare de kan fjernes igjen; alt annet i feltet er skrevet for hånd og blir stående (formatet kan likevel bli ryddet:
+// mellomrom i hver linje trimmes og tomme linjer forsvinner når synken skriver feltet, som den gamle oppdaterSkalHaForOppskrift alltid har gjort).
+// En linje som alt sto der for hånd blir aldri tatt, så den fjernes aldri. Sletter noen en automatisk linje for hånd, beholdes den i skalHaAuto og
+// legges ikke inn igjen før produktet har vært borte fra lista og kommer tilbake. Et navn som bare er et tall (et produkt uten navn får nummeret
+// som navn) tas aldri med: hentFikenLinjerFraUtstyr leser tall-linjer i feltet som produktnumre og ville laget en ekstra fakturalinje.
+// Skriving (rettet etter gjennomgangen 27.11): synken kjører ved HVER opptegning, også når noen bare åpner ordren, så den gjør aldri en full save()
+// (den ville skrevet hele den lokale, kanskje utdaterte kopien). I stedet en MÅLRETTET update av bare kolonnen `utstyr` (samme mønster som
+// leveranseSettKalender), og o.utstyr i minnet endres først når skrivingen har lykkes: feiler den, står minnet urørt og neste synk prøver igjen.
+// Aldri mens noen står i tekstfeltet (ulagret skriving kunne gått tapt; neste opptegning tar det). Endres teksten mens den er bekreftet, nullstilles
+// bekreftelsen og detaljen tegnes på nytt (samme regel som su()); den nye runden finner ingen endring og skriver ikke igjen.
+// Høyst én skriving per ordre om gangen (_skalHaIGang): kommer en ny synk mens en skriving pågår, merkes ordren (_skalHaPaaNytt) og én ny runde
+// kjøres med den ferske tilstanden når skrivingen er ferdig. Uten dette kunne to update-er med ulikt innhold gå samtidig og lande i feil rekkefølge.
+const _skalHaLinje = s => String(s == null ? '' : s).replace(/\s+/g, ' ').trim();
+function skalHaOnskedeLinjer(rader) {
+  const ut = [];
+  for (const r of rader || []) {
+    if (!r || r.fjernet || r.rolle || r.kilde === 'ombygging') continue;
+    const navn = _skalHaLinje(r.navn);
+    if (!navn || /^\d+$/.test(navn)) continue;
+    const linje = r.antall > 1 ? `${navn} × ${r.antall}` : navn;
+    if (!ut.includes(linje)) ut.push(linje);
+  }
+  return ut;
+}
+const _skalHaIGang = new Set();
+const _skalHaPaaNytt = new Set();
+const _skalHaFeilVist = new Set();
+// Koordinering mot save()-køen (_saveKo i core.js; 27.11, funnet i den uavhengige gjennomgangen): toggleUtstyrPunkt og sfOmbygging kaller save(id)
+// og RETT etter synkProduktliste. save() bygger raden med den GAMLE o.utstyr og sender med en gang, og uten koordinering kunne den fulle lagringen
+// lande ETTER den målrettede skrivingen og stille skrive den gamle utstyr-verdien tilbake. Derfor: (1) er en lagring av ordren på vei eller i kø,
+// ventes den ut først, og alt regnes ut på nytt etterpå; (2) ble save() kalt for ordren mens den målrettede skrivingen gikk (telleren `kall`), eller
+// var køen fortsatt opptatt da den startet (en lagring som har hengt i over 30 s), kjøres ÉN save() til etter at minnet er oppdatert: den leser o på
+// nytt når den sendes og legger seg bak de andre i køen, så den riktige verdien lander sist. Ellers (det vanlige) ingen ekstra save().
+const _saveKoFor = (id) => (typeof _saveKo === 'object' && _saveKo ? _saveKo[id] : null) || null;
+const _saveKoOpptatt = (id) => { const st = _saveKoFor(id); return !!(st && (st.pagar || st.ventende)); };
+const _saveKoKall = (id) => { const st = _saveKoFor(id); return st ? (st.kall || 0) : 0; };
+async function _ventPaaSaveKo(id) {
+  for (let i = 0; i < 10 && _saveKoOpptatt(id); i++) {
+    const st = _saveKoFor(id);
+    const p = Promise.resolve(st.ventende || st.pagar).then(() => {}, () => {});
+    let t;
+    await Promise.race([p, new Promise(ok => { t = setTimeout(ok, 30000); })]);
+    clearTimeout(t);
+  }
+}
+// Gir true hvis noe ble lagret. Kaster aldri.
+async function synkSkalHaFraProduktliste(o, rader) {
+  if (!o || !erNyProduktliste(o) || !o.utstyr || typeof o.utstyr !== 'object') return false;
+  if (_skalHaIGang.has(o.id)) { _skalHaPaaNytt.add(o.id); return false; }
+  if (_saveKoOpptatt(o.id)) {
+    _skalHaIGang.add(o.id);
+    try { await _ventPaaSaveKo(o.id); } catch (e) { console.error('synkSkalHaFraProduktliste:', e); } finally { _skalHaIGang.delete(o.id); }
+    _skalHaPaaNytt.delete(o.id); // runden under bruker uansett den ferske tilstanden
+    o = (S.ordrer || []).find(x => x.id === o.id) || o;
+    if (!erNyProduktliste(o) || !o.utstyr || typeof o.utstyr !== 'object') return false;
+    rader = beregnSkalPaaBilen(o).rader;
+  }
+  const felt = document.getElementById('skalHaInput_' + o.id);
+  if (felt && document.activeElement === felt) return false;
+  const onsket = skalHaOnskedeLinjer(rader);
+  const forrige = Array.isArray(o.utstyr.skalHaAuto) ? o.utstyr.skalHaAuto.map(_skalHaLinje).filter(Boolean) : [];
+  const forTekst = String(o.utstyr.skalHa || '');
+  const linjer = forTekst.split('\n').map(l => l.trim()).filter(Boolean);
+  // Automatiske linjer som ikke lenger er på lista fjernes (en hånd-linje med samme tekst står aldri i forrige).
+  const nyeLinjer = linjer.filter(l => !(forrige.includes(l) && !onsket.includes(l)));
+  const auto = [];
+  for (const l of onsket) {
+    if (forrige.includes(l)) { auto.push(l); continue; } // vår fra før (står der, eller er slettet for hånd: legges ikke inn igjen)
+    if (nyeLinjer.includes(l)) continue; // skrevet for hånd: røres ikke
+    nyeLinjer.push(l); auto.push(l);
+  }
+  const nyTekst = nyeLinjer.join('\n');
+  const tekstEndret = nyTekst !== linjer.join('\n');
+  if (!tekstEndret && JSON.stringify(auto) === JSON.stringify(forrige)) return false;
+  if (!db) return false;
+  const nullstill = tekstEndret && !!o.utstyr.skalHaBekreftet;
+  const endring = { skalHaAuto: auto };
+  if (tekstEndret) endring.skalHa = nyTekst;
+  if (nullstill) endring.skalHaBekreftet = false;
+  _skalHaIGang.add(o.id);
+  let lagret = false, tegnPaaNytt = false, rettOppMedSave = false;
+  try {
+    ignorerRealtimeFor.add(o.id);
+    setTimeout(() => ignorerRealtimeFor.delete(o.id), 10000);
+    // Synkront fram til update-en er sendt: ingen save() kan komme mellom målingen og sendingen.
+    const koOpptattVedStart = _saveKoOpptatt(o.id);
+    const kallVedStart = _saveKoKall(o.id);
+    let error = null;
+    try { ({ error } = await db.from('ordrer').update({ utstyr: { ...o.utstyr, ...endring } }).eq('id', o.id)); } catch (e) { error = e; }
+    // Skrivingen lyktes, men en full lagring av ordren kan ha landet etter den med en eldre utstyr-verdi: rett opp med én save() fra minnet
+    // (under, etter at minnet er oppdatert). Feilet skrivingen, var det ingenting å overskrive.
+    rettOppMedSave = !error && (koOpptattVedStart || _saveKoKall(o.id) !== kallVedStart);
+    if (error) {
+      // Én beskjed per ordre til en skriving lykkes (synken kjører ved hver opptegning, f.eks. uten nett).
+      if (!_skalHaFeilVist.has(o.id)) { _skalHaFeilVist.add(o.id); visToast('Kunne ikke lagre utstyrslista: ' + (error.message || error)); }
+    } else if (String(o.utstyr.skalHa || '') !== forTekst) {
+      // Teksten ble endret lokalt mens skrivingen gikk (den som endret den lagrer selv): ikke skriv over minnet, ta en ny runde etterpå.
+      _skalHaPaaNytt.add(o.id);
+    } else {
+      Object.assign(o.utstyr, endring);
+      lagret = true;
+      _skalHaFeilVist.delete(o.id);
+      const feltNa = document.getElementById('skalHaInput_' + o.id);
+      if (feltNa && tekstEndret && document.activeElement !== feltNa) feltNa.value = nyTekst;
+      tegnPaaNytt = nullstill && activeOrdreId === o.id;
+    }
+  } catch (e) {
+    console.error('synkSkalHaFraProduktliste:', e);
+  } finally {
+    _skalHaIGang.delete(o.id);
+  }
+  // Minnet er nå fasit (også når teksten ble endret lokalt under skrivingen): save() leser det når den sendes og står sist i køen.
+  if (rettOppMedSave) { try { save(o.id); } catch (e) { console.error('synkSkalHaFraProduktliste:', e); } }
+  // Etter at vernet er fjernet: omtegningen kjører synken igjen (renderOrdreLagerbruk), og den skal finne alt lagret, ikke bli merket for en ny runde.
+  if (tegnPaaNytt) { try { buildOrdreDetail(); } catch (e) { console.error('synkSkalHaFraProduktliste:', e); } }
+  if (_skalHaPaaNytt.delete(o.id)) {
+    const fersk = (S.ordrer || []).find(x => x.id === o.id) || o;
+    try { if (await synkSkalHaFraProduktliste(fersk, beregnSkalPaaBilen(fersk).rader)) lagret = true; } catch (e) { console.error('synkSkalHaFraProduktliste:', e); }
+  }
+  return lagret;
+}
+
 // ── Synk: fakturalinjer og lager ────────────────────────────────────────────────────────────────────────────────
 const _produktlisteIGang = new Set();
 // tillatAngre: bare fra en bevisst handling (Rett, sjekkliste, boksene). Fra en vanlig opptegning legges aldri noe tilbake på lager.
@@ -284,6 +411,9 @@ async function synkProduktliste(o, { tillatAngre = false } = {}) {
   for (const nr of lagtTilForHand) {
     if (!rader.some(r => r.nr === nr)) await oppdaterFikenLinjeForOppskrift(nr, false, o.id);
   }
+  // «Skal ha etter visning» følger lista (se synkSkalHaFraProduktliste over: målrettet update av bare `utstyr`, aldri full save()). Regnes ut på
+  // nytt her, ikke fra `rader` fra toppen: ordren kan ha endret seg mens RPC-ene over gikk.
+  try { await synkSkalHaFraProduktliste(o, beregnSkalPaaBilen(o).rader); } catch (e) { console.error('synkSkalHaFraProduktliste:', e); }
   // 2) Lager, bare etter ankomst.
   if (!erAnkommet(o) || !db) return;
   const onsket = new Map();

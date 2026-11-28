@@ -20,6 +20,11 @@ import { byggReferanser, vanligRad, medOpptak, ID_VANLIG } from './helpers/kun-v
 // diffen mot forrige versjon er bekreftet å være NØYAKTIG det nye kortet (ett sted per detalj-scenario: detaljAdmin/detaljAnsatt/
 // detaljGodkjenner/detaljEnkel/detaljNyAdmin), ingenting annet. detaljLeveranse er uendret (leveranser tegnes av buildLeveranseDetail,
 // som ikke har fått kortet).
+//
+// Laget på nytt igjen 2026-11-25 (gren henger/ordrekort-badges, Henriks «Alternativ 3» for ordrekortene: én kortbygger, én pille-komponent,
+// samme merker i alle tre listene) ETTER sammenslåing med Montering-grenen 2026-11-28: nøklene `ordreListe` og `oversikt` endret seg av
+// ordrekort-redesignet, OG detalj-scenariene har fortsatt Monteringsveiledning-kortet fra over - begge endringene er til stede samtidig,
+// likt i Europe/Oslo, UTC og America/Los_Angeles.
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REFERANSE = JSON.parse(readFileSync(path.join(__dirname, 'fixtures/kun-visning-referanse-vanlig.json'), 'utf8'));
