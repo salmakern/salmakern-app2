@@ -21,8 +21,11 @@ begin
   select id, session_token into v_admin  from ansatte where aktiv and rolle = 'admin'  and session_token is not null order by id limit 1;
   select id, session_token into v_ansatt from ansatte where aktiv and rolle = 'ansatt' and session_token is not null and not flere_enheter order by id limit 1;
   if v_admin.id is null or v_ansatt.id is null then raise exception 'TEST_AVBRUTT: fant ikke admin/ansatt å teste med'; end if;
-  claims_admin  := json_build_object('role','authenticated','ansatt_id',v_admin.id,'session_token',v_admin.session_token)::text;
-  claims_ansatt := json_build_object('role','authenticated','ansatt_id',v_ansatt.id,'session_token',v_ansatt.session_token)::text;
+  -- logget_inn_at MÅ med (current_ansatt() i produksjon krever den siden nødbrems-migrasjonen,
+  -- se CLAUDE.md "PIN-nødbrems" - en PGlite-stub av current_ansatt() uten dette kravet ga et
+  -- falskt grønt resultat lokalt, fanget da testen faktisk ble kjørt mot ekte produksjon).
+  claims_admin  := json_build_object('role','authenticated','ansatt_id',v_admin.id,'session_token',v_admin.session_token,'logget_inn_at',to_char(now() at time zone 'utc','YYYY-MM-DD"T"HH24:MI:SS"Z"'))::text;
+  claims_ansatt := json_build_object('role','authenticated','ansatt_id',v_ansatt.id,'session_token',v_ansatt.session_token,'logget_inn_at',to_char(now() at time zone 'utc','YYYY-MM-DD"T"HH24:MI:SS"Z"'))::text;
 
   -- (i) lagre_monteringsveiledninger('[]') tømmer en ikke-tom liste (fiksen virker)
   update innstillinger set monteringsveiledninger = en_mv where id = 1;
