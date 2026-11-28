@@ -1152,7 +1152,14 @@ function detRapportPivotHTML(ordrerIAar, valgtAar) {
 // ════════════════════════════════════════════════════
 // LAGRE INNSTILLINGER TIL SUPABASE
 // ════════════════════════════════════════════════════
-function saveInnstillinger() {
+// saveBiltilsynReisetider() het saveInnstillinger() frem til 2026-11-28. Den skrev da også
+// utstyr_maler og drivstoff_satser, men de to har nå hver sin RPC (saveUtstyrMaler()/
+// saveDrivstoffSatser() under, migrasjon 20261128120000_lagre_utstyr_drivstoff_rpc.sql):
+// beskyttelsestriggeren beskytt_innstillinger_lister reverserte ellers STILLE en lagring som
+// sletter den SISTE malen/satsen (ikke-tom -> tom liste), og bare en RPC kan sette markeringen
+// app.tillat_tom_liste. Funksjonen skriver nå bare biltilsyn_reisetider (ikke beskyttet av
+// triggeren).
+function saveBiltilsynReisetider() {
   planleggLocalSpeiling();
   if (!db) return;
   // Unngår at sanntids-echo av vår egen skriving trigger en unødvendig (og potensielt
@@ -1170,8 +1177,9 @@ function saveInnstillinger() {
   // sendt på nytt i DENNE payloaden fra hver eneste beskjed-lagring, og kunne dermed
   // stille overskrive en ANNEN admins nylig lagrede/slettede kontakt. beskjeder/
   // kontaktpersoner har nå sine egne atomiske funksjoner (se lagreBeskjed/slettBeskjed/
-  // lagreKontaktperson/slettKontaktperson og migrasjonen 20261022170000) - denne
-  // funksjonen brukes nå kun til utstyr_maler/drivstoff_satser/biltilsyn_reisetider/standardtider.
+  // lagreKontaktperson/slettKontaktperson og migrasjonen 20261022170000).
+  // utstyr_maler/drivstoff_satser er fjernet herfra 2026-11-28 (egne RPC-er, se over), og
+  // standardtider 2026-11-25 - denne funksjonen skriver nå KUN biltilsyn_reisetider.
   // (HMS flyttet 2026-10-30 fra et jsonb-felt her til egne hms_*-tabeller, se js/hms.js.)
   // dagens_pin er AV SAMME GRUNN fjernet herfra 2026-11-12 (funnet under undersøkelse av
   // "vi blir logget ut hele tiden"): denne kolonnen roterer automatisk hvert døgn kl. 00:00
@@ -1183,15 +1191,38 @@ function saveInnstillinger() {
   // kalt fra genPIN() - det eneste stedet som faktisk skal endre den.
   db.from('innstillinger').upsert({
     id: 1,
-    utstyr_maler: S.utstyrMaler||[],
-    drivstoff_satser: S.drivstoffSatser||[],
     biltilsyn_reisetider: S.biltilsynReisetider||[]
     // standardtider er fjernet herfra 2026-11-25 (s09-027): skrives bare via sett_standardtid (lagreStandardtid under), én modell om
     // gangen i databasen, så en utdatert lokal kopi aldri kan skrive over en annen admins standardtid.
   }, {onConflict:'id'}).then(r=>{ if(r.error) console.error('Innstillinger feil:',r.error.message); });
 }
 
-// Lagrer KUN dagens_pin (målrettet update) - se forklaringen i saveInnstillinger() over for
+// Lagrer HELE utstyr_maler-lista via RPC-en lagre_utstyr_maler (migrasjon 20261128120000), som
+// setter markeringen app.tillat_tom_liste så en bevisst sletting av den SISTE malen får stå.
+// Samme mønster som saveMonteringsveiledninger() i js/montering.js (lokal speiling og
+// Realtime-ignorering som de andre innstillinger-lagringene).
+function saveUtstyrMaler() {
+  planleggLocalSpeiling();
+  if (!db) return;
+  ignorerRealtimeInnstillinger = true;
+  clearTimeout(ignorerRealtimeInnstillingerTimer);
+  ignorerRealtimeInnstillingerTimer = setTimeout(()=>{ignorerRealtimeInnstillinger=false;}, 10000);
+  db.rpc('lagre_utstyr_maler', { p_liste: S.utstyrMaler || [] })
+    .then(r => { if (r.error) console.error('Utstyr-mal-lagring feil:', r.error.message); });
+}
+
+// Som saveUtstyrMaler(), for drivstoff_satser (RPC-en lagre_drivstoff_satser).
+function saveDrivstoffSatser() {
+  planleggLocalSpeiling();
+  if (!db) return;
+  ignorerRealtimeInnstillinger = true;
+  clearTimeout(ignorerRealtimeInnstillingerTimer);
+  ignorerRealtimeInnstillingerTimer = setTimeout(()=>{ignorerRealtimeInnstillinger=false;}, 10000);
+  db.rpc('lagre_drivstoff_satser', { p_liste: S.drivstoffSatser || [] })
+    .then(r => { if (r.error) console.error('Drivstoffsats-lagring feil:', r.error.message); });
+}
+
+// Lagrer KUN dagens_pin (målrettet update) - se forklaringen i saveBiltilsynReisetider() over for
 // hvorfor denne IKKE kan være med i "lagre alt"-upserten der.
 function saveDagensPin() {
   planleggLocalSpeiling();
@@ -1386,7 +1417,7 @@ function lagreUtstyrMal() {
   } else {
     S.utstyrMaler.push({id:'u'+(++S.nextId), navn, biltype, punkter});
   }
-  saveInnstillinger();
+  saveUtstyrMaler();
   closeModal('nyUtstyrMal');
   ['uMalNavn','uMalBiltype','uMalPunkter','uMalEditId'].forEach(i=>{ const el=document.getElementById(i); if(el) el.value=''; });
   document.getElementById('uMalTittel').textContent='Ny utstyr-mal (ankomst)';
@@ -1401,12 +1432,6 @@ function redigerUtstyrMal(id) {
   document.getElementById('uMalPunkter').value = m.punkter.join('\n');
   document.getElementById('uMalTittel').textContent = 'Rediger utstyr-mal';
   openModal('nyUtstyrMal');
-}
-
-function slettUtstyrMal(id) {
-  S.utstyrMaler = S.utstyrMaler.filter(m=>m.id!==id);
-  saveInnstillinger();
-  renderUtstyrMaler();
 }
 
 function renderUtstyrMaler() {
@@ -1442,7 +1467,7 @@ function slettUtstyrMalIdx(i) {
   const m = S.utstyrMaler[i]; if(!m) return;
   if (!confirm(`Slette malen "${m.navn}"?`)) return;
   S.utstyrMaler.splice(i, 1);
-  saveInnstillinger();
+  saveUtstyrMaler();
   renderUtstyrMaler();
 }
 

@@ -23,7 +23,7 @@ function nyEnvironment() {
     db: null, me: null,
     esc: s => s,
     save() {},
-    saveInnstillinger() {},
+    saveUtstyrMaler() {},
     logChange(o, txt) { o.endringer = o.endringer || []; o.endringer.push({ txt }); },
     merkeModell: o => `${o.merke||''} ${o.modell||''}`.trim(),
     utstyrSjekklisteHTML: () => '',

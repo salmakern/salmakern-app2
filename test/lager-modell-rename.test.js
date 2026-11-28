@@ -18,7 +18,7 @@ function nyEnvironment() {
   const fakeTittel = { textContent: '' };
   const fakeListe = { innerHTML: '' };
   const dbKall = [];
-  const saveInnstillingerKall = [];
+  const saveUtstyrMalerKall = [];
   const alertKall = [];
   let promptSvar = null;
 
@@ -38,7 +38,7 @@ function nyEnvironment() {
     fmtAntall: n => String(n),
     prompt: () => promptSvar,
     alert: msg => alertKall.push(msg),
-    saveInnstillinger: () => saveInnstillingerKall.push(JSON.parse(JSON.stringify(sandbox.S.utstyrMaler))),
+    saveUtstyrMaler: () => saveUtstyrMalerKall.push(JSON.parse(JSON.stringify(sandbox.S.utstyrMaler))),
     db: {
       from(table) {
         return { upsert: (rows, opts) => { dbKall.push({ table, rows, opts }); return Promise.resolve({ error: null }); } };
@@ -52,13 +52,13 @@ function nyEnvironment() {
   // toppnivå-scope med kildefilen siden de kjøres i SAMME context rett etterpå, og kan
   // derfor lese/skrive den "usynlige" bindingen redigerModellNavn() faktisk bruker.
   vm.runInContext('function _setAktivModell(v){ aktivModell = v; } function _getAktivModell(){ return aktivModell; }', sandbox, { filename: 'helpers.js' });
-  return { env: sandbox, dbKall, saveInnstillingerKall, alertKall, settPrompt: v => { promptSvar = v; } };
+  return { env: sandbox, dbKall, saveUtstyrMalerKall, alertKall, settPrompt: v => { promptSvar = v; } };
 }
 
 describe('redigerModellNavn - omdøper lagervarer, lagerOppskrifter OG utstyrMaler samlet', () => {
-  let env, dbKall, saveInnstillingerKall, alertKall, settPrompt;
+  let env, dbKall, saveUtstyrMalerKall, alertKall, settPrompt;
   beforeEach(() => {
-    ({ env, dbKall, saveInnstillingerKall, alertKall, settPrompt } = nyEnvironment());
+    ({ env, dbKall, saveUtstyrMalerKall, alertKall, settPrompt } = nyEnvironment());
     env.S.lagervarer = [
       { id: 'v1', navn: 'Skrue', modell: 'ID BUZZ', kategori: 'Skruer' },
       { id: 'v2', navn: 'Mutter', modell: 'ID BUZZ', kategori: 'Muttere' },
@@ -91,11 +91,11 @@ describe('redigerModellNavn - omdøper lagervarer, lagerOppskrifter OG utstyrMal
     expect(dbKall).toContainEqual({ table: 'lager_oppskrifter', rows: [{ id: 'o1', biltype: 'ID. BUZZ' }, { id: 'o2', biltype: 'ID. BUZZ' }], opts: { onConflict: 'id' } });
   });
 
-  it('omdøper biltype på matchende utstyrMaler og lagrer via saveInnstillinger()', () => {
+  it('omdøper biltype på matchende utstyrMaler og lagrer via saveUtstyrMaler() (RPC-en lagre_utstyr_maler)', () => {
     env.redigerModellNavn();
     expect(env.S.utstyrMaler.find(m => m.id === 'u1').biltype).toBe('ID. BUZZ');
     expect(env.S.utstyrMaler.find(m => m.id === 'u2').biltype).toBe('EV9'); // urørt
-    expect(saveInnstillingerKall.length).toBe(1);
+    expect(saveUtstyrMalerKall.length).toBe(1);
   });
 
   it('oppdaterer aktivModell og tittelen i DOM til det nye navnet', () => {
@@ -125,6 +125,6 @@ describe('redigerModellNavn - omdøper lagervarer, lagerOppskrifter OG utstyrMal
     env.S.utstyrMaler = [];
     env.redigerModellNavn();
     expect(dbKall.some(k => k.table === 'lager_oppskrifter')).toBe(false);
-    expect(saveInnstillingerKall.length).toBe(0);
+    expect(saveUtstyrMalerKall.length).toBe(0);
   });
 });

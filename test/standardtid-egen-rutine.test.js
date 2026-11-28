@@ -68,9 +68,9 @@ describe('egen rutine for standardtid', () => {
       expect('Ny modell' in app.S.standardtider).toBe(false); // en modell som ikke fantes, fjernes igjen
     } finally { sandbox.visToast = ekte; }
   });
-  it('saveInnstillinger() sender ikke lenger standardtider (en utdatert kopi kan ikke skrive over)', () => {
+  it('saveBiltilsynReisetider() (het saveInnstillinger()) sender ikke lenger standardtider (en utdatert kopi kan ikke skrive over)', () => {
     const { db, kall } = lagDb(); app.settDb(db);
-    app.kjor('saveInnstillinger()');
+    app.kjor('saveBiltilsynReisetider()');
     const up = kall.find((k) => k.type === 'upsert' && k.tabell === 'innstillinger');
     expect(up).toBeTruthy();
     expect(up.rad).not.toHaveProperty('standardtider');

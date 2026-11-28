@@ -392,7 +392,7 @@ function redigerModellNavn() {
   const maler = (S.utstyrMaler||[]).filter(m => m.biltype === gammelModell);
   if (maler.length) {
     maler.forEach(m => { m.biltype = trimmet; });
-    saveInnstillinger();
+    saveUtstyrMaler(); // via RPC-en lagre_utstyr_maler (aldri lenger den generelle upserten)
   }
 
   aktivModell = trimmet;

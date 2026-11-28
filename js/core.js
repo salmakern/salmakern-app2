@@ -847,7 +847,7 @@ async function loadFromSupabase() {
   if (sR.error) {
     console.warn('Innstillinger-lesing feilet, beholder eksisterende data i minnet:', sR.error.message);
   } else if (ignorerRealtimeInnstillinger) {
-    // Vi har nettopp lagret innstillinger selv (saveInnstillinger() satte dette flagget
+    // Vi har nettopp lagret innstillinger selv (saveUtstyrMaler() o.l. satte dette flagget
     // i 10 sek) - denne innlastingen kan ha startet FØR vår egen skriving rakk å committe,
     // og ville da stille overskrevet f.eks. en nettopp endret GPS-radius med den gamle
     // verdien. Samme beskyttelse som realtime-abonnementet på 'innstillinger' allerede
@@ -879,14 +879,14 @@ async function loadFromSupabase() {
       }
       seenMalIds.add(String(m.id));
     });
-    if (malIdFikset) saveInnstillinger();
+    if (malIdFikset) saveUtstyrMaler();
     // Pre-populate standard satser hvis ingen finnes
     if (!S.drivstoffSatser.length) {
       S.drivstoffSatser = [
         {id:'ds_uten_mva', navn:'Uten Mva', type:'uten_mva', verdi:0},
         {id:'ds_bos',      navn:'BOS',      type:'bos',      verdi:0}
       ];
-      saveInnstillinger();
+      saveDrivstoffSatser();
     }
   }
   // Flåter hentes for seg selv - tabellen finnes kanskje ikke ennå (krever eget SQL-oppsett).

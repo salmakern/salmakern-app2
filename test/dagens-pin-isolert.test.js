@@ -23,7 +23,7 @@ function nyUpsertSpion() {
   return { db, kall };
 }
 
-describe('dagens_pin skrives ALDRI av saveInnstillinger() - kun av saveDagensPin()', () => {
+describe('dagens_pin skrives ALDRI av saveBiltilsynReisetider() (het saveInnstillinger()) - kun av saveDagensPin()', () => {
   let app, db, kall;
   beforeEach(() => {
     app = lastApp();
@@ -36,13 +36,14 @@ describe('dagens_pin skrives ALDRI av saveInnstillinger() - kun av saveDagensPin
     app.S.standardtider = {};
   });
 
-  it('saveInnstillinger() sin upsert mot "innstillinger" inneholder IKKE dagens_pin', () => {
-    app.kjor('saveInnstillinger()');
+  it('saveBiltilsynReisetider() sin upsert mot "innstillinger" inneholder IKKE dagens_pin', () => {
+    app.kjor('saveBiltilsynReisetider()');
     const upsert = kall.find(k => k.type === 'upsert' && k.tabell === 'innstillinger');
     expect(upsert).toBeTruthy();
     expect(upsert.rad).not.toHaveProperty('dagens_pin');
-    expect(upsert.rad).toHaveProperty('utstyr_maler');
-    expect(upsert.rad).toHaveProperty('drivstoff_satser');
+    // utstyr_maler/drivstoff_satser har egne RPC-er siden 2026-11-28 (test/utstyr-drivstoff-lagring.test.js).
+    expect(upsert.rad).not.toHaveProperty('utstyr_maler');
+    expect(upsert.rad).not.toHaveProperty('drivstoff_satser');
     expect(upsert.rad).toHaveProperty('biltilsyn_reisetider');
     // standardtider skrives ikke lenger her (s09-027, 2026-11-25): egen RPC, se test/standardtid-egen-rutine.test.js.
     expect(upsert.rad).not.toHaveProperty('standardtider');

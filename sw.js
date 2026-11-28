@@ -125,7 +125,7 @@
 // se supabase/migrations/20261123100000_monteringsveiledninger.sql).
 // v119 - Montering: lagring via RPC lagre_monteringsveiledninger (migrasjon 20261128100000, IKKE kjørt ennå), så sletting
 // av den SISTE veiledningen ikke lenger reverseres stille av beskytt_innstillinger_lister (samme fiks for kontakter_slett).
-const CACHE = 'salmakern-v119';
+const CACHE = 'salmakern-v120';
 const BILDE_CACHE = 'salmakern-bilder-v1';
 const STATIC = [
   '/manifest.json',

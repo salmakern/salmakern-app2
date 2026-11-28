@@ -23,7 +23,7 @@ function lagreDrivstoffSats() {
   const ingenVerdi = ['uten_moms','uten_mva','bos'].includes(type);
   if (!ingenVerdi && !verdi) { alert('Verdi er påkrevd'); return; }
   S.drivstoffSatser.push({id:'ds'+(++S.nextId), navn, type, verdi});
-  saveInnstillinger();
+  saveDrivstoffSatser();
   closeModal('nyDrivstoffSats');
   ['dsNavn','dsVerdi'].forEach(i=>{ const el=document.getElementById(i); if(el) el.value=''; });
   renderDrivstoffSatser();
@@ -32,7 +32,7 @@ function lagreDrivstoffSats() {
 function slettDrivstoffSats(id) {
   if (!confirm('Slette denne satsen?')) return;
   S.drivstoffSatser = S.drivstoffSatser.filter(s=>s.id!==id);
-  saveInnstillinger();
+  saveDrivstoffSatser();
   renderDrivstoffSatser();
 }
 
@@ -66,7 +66,7 @@ function lagreBiltilsynReisetid() {
   if (!minutter || minutter < 1) { alert('Reisetid (minutter) er påkrevd og må være minst 1'); return; }
   S.biltilsynReisetider = (S.biltilsynReisetider||[]).filter(r => r.sted.toLowerCase() !== sted.toLowerCase());
   S.biltilsynReisetider.push({id:'br'+(++S.nextId), sted, minutter});
-  saveInnstillinger();
+  saveBiltilsynReisetider();
   closeModal('nyBiltilsynReisetid');
   ['brSted','brMinutter'].forEach(i=>{ const el=document.getElementById(i); if(el) el.value=''; });
   renderBiltilsynReisetider();
@@ -75,7 +75,7 @@ function lagreBiltilsynReisetid() {
 function slettBiltilsynReisetid(id) {
   if (!confirm('Slette denne reisetiden?')) return;
   S.biltilsynReisetider = (S.biltilsynReisetider||[]).filter(r=>r.id!==id);
-  saveInnstillinger();
+  saveBiltilsynReisetider();
   renderBiltilsynReisetider();
 }
 
