@@ -1721,6 +1721,23 @@ canvas{border:1px solid #27272a;border-radius:12px;touch-action:none;background:
   </div>
 </div>
 
+<!-- Klikk utenfor = Avbryt (stopPropagation: den felles «klikk utenfor lukker»-lytteren ville ellers bare skjult vinduet, og fakturaen hadde ventet på et svar som aldri kom). -->
+<div class="modal" id="fikenRabattSporsmal" onclick="if(event.target===this){event.stopPropagation();besvarRabattSporsmal('avbryt')}">
+  <div class="modal-box">
+    <div class="h">Ingen avtalt rabatt</div>
+    <div class="muted small" style="margin:8px 0">Kunden «<span id="fikenRabattKunde"></span>» har ingen registrert rabatt (verken i Forhandlerportalen eller i Fiken-rabatt). Skal denne fakturaen ha 0 % rabatt, eller en annen sats?</div>
+    <div class="muted small" style="margin-bottom:8px">Satsen settes på <span id="fikenRabattAntall"></span> som mangler rabatt, og gjelder bare denne ordren. Kundens faste rabatt endres ikke.</div>
+    <label>Rabatt (%)</label>
+    <input id="fikenRabattSats" type="text" inputmode="decimal" placeholder="f.eks. 20" style="width:100%">
+    <div id="fikenRabattErr" class="err-text small" style="margin-top:6px;min-height:18px"></div>
+    <div style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap">
+      <button class="btn red" onclick="besvarRabattSporsmal('sats')">Bruk satsen og lag kladd</button>
+      <button class="btn" onclick="besvarRabattSporsmal('null')">0 %, fortsett</button>
+      <button class="btn" onclick="besvarRabattSporsmal('avbryt')">Avbryt</button>
+    </div>
+  </div>
+</div>
+
 <div class="modal" id="nyAnsatt">
   <div class="modal-box">
     <div class="h">Ny ansatt</div>

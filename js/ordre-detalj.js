@@ -974,6 +974,89 @@ function dobbelOmbyggingNumre(o) {
   return null;
 }
 
+// ============================================================
+// Spør om rabatt når kunden ikke har noen avtalt rabatt (Henrik 30.11: «Ja» til at appen skal stoppe og spørre
+// i stedet for bare å vise den gule advarselen 'ingen_avtalt_rabatt'). Gjelder BARE den grunnen, og bare når
+// «Bruk kundens avtalte rabatt» er på (av = 0 % uansett, ingenting å spørre om).
+// Svaret brukes med den mekanismen fiken-fakturer allerede har: en FROSSET rabatt på fakturalinjen (l.rabatt, som
+// portal-bestillingenes linjer, s08-048). Serveren bruker da linjens egen sats i stedet for kundens (som mangler),
+// og stopper ikke lenger med «ikke satt noe sted». Satsen skrives atomisk på hver linje som mangler den, via de
+// vanlige linje-RPC-ene (oppdater_ordre_fiken_linje / _ved_id). Kundens faste rabatt (portal/fiken_kunde_rabatt)
+// endres IKKE: svaret gjelder bare denne ordren.
+// Linjer som ikke trenger sats røres ikke: overstyrt beløp (drivstoff, frakt: aldri rabatt), linjer med frosset
+// rabatt fra før, linjer uten produktnummer, og modulsystem-produkter (fiken_priser.kategori: de får 0 % når kunden
+// ikke finnes i portalen, og skal bevisst ikke ha forhandlerrabatt).
+// Svarer 'fortsett' (send til Fiken) eller 'avbryt' (ingenting er sendt; satsen kan være satt på noen linjer hvis
+// lagringen feilet midt i, og ordren viser da det som faktisk er lagret).
+// ============================================================
+let _rabattSporsmalSvar = null; // resolve-funksjonen til spørsmålet som står åpent (høyst ett om gangen)
+function lesRabattSats(tekst) {
+  const s = String(tekst ?? '').trim().replace(',', '.').replace(/\s*%$/, '');
+  if (!/^\d{1,3}(\.\d{1,2})?$/.test(s)) return null;
+  const n = Number(s);
+  return Number.isFinite(n) && n >= 0 && n <= 100 ? n : null;
+}
+function rabattSporsmalLinjer(o) {
+  return (o.fikenLinjer || []).filter(l => l
+    && !(l.belop !== undefined && l.belop !== null)
+    && typeof l.rabatt !== 'number'
+    && String(l.produktnummer ?? '').trim() !== '');
+}
+// Viser spørsmålet og gir et løfte: satsen (tall 0-100) eller null (avbrutt).
+function visRabattSporsmal(o, antallLinjer) {
+  if (_rabattSporsmalSvar) _rabattSporsmalSvar(null); // et gammelt, ubesvart spørsmål regnes som avbrutt
+  document.getElementById('fikenRabattKunde').textContent = o.kunde || '';
+  document.getElementById('fikenRabattAntall').textContent = antallLinjer === 1 ? '1 fakturalinje' : antallLinjer + ' fakturalinjer';
+  document.getElementById('fikenRabattSats').value = '';
+  document.getElementById('fikenRabattErr').textContent = '';
+  openModal('fikenRabattSporsmal');
+  return new Promise(resolve => {
+    _rabattSporsmalSvar = (svar) => { _rabattSporsmalSvar = null; closeModal('fikenRabattSporsmal'); resolve(svar); };
+  });
+}
+// Knappene i modalen: 'sats' (bruk satsen i feltet), 'null' (0 %, fortsett) og 'avbryt' (også klikk utenfor).
+function besvarRabattSporsmal(valg) {
+  if (!_rabattSporsmalSvar) return;
+  if (valg === 'avbryt') { _rabattSporsmalSvar(null); return; }
+  if (valg === 'null') { _rabattSporsmalSvar(0); return; }
+  const sats = lesRabattSats(document.getElementById('fikenRabattSats').value);
+  if (sats === null) { document.getElementById('fikenRabattErr').textContent = 'Skriv en sats mellom 0 og 100 (f.eks. 20 eller 12,5), eller velg «0 %, fortsett»'; return; }
+  _rabattSporsmalSvar(sats);
+}
+async function sporOmRabattHvisMangler(o, sjekk) {
+  if (!fikenFaktureringBrukRabatt) return 'fortsett';
+  if (!(sjekk || fakturaSjekk(o)).grunner.some(g => g.kode === 'ingen_avtalt_rabatt')) return 'fortsett';
+  let linjer = rabattSporsmalLinjer(o);
+  if (linjer.length && db) {
+    const nr = [...new Set(linjer.map(l => String(l.produktnummer).trim()))];
+    const { data, error } = await db.from('fiken_priser').select('produktnummer, kategori').in('produktnummer', nr);
+    if (error) { visToast('Kunne ikke sjekke produktene før fakturering (' + error.message + ') - ingenting er sendt til Fiken. Prøv igjen.', 'feil'); return 'avbryt'; }
+    const modul = new Set((data || []).filter(p => p && p.kategori === 'modulsystem').map(p => String(p.produktnummer)));
+    linjer = linjer.filter(l => !modul.has(String(l.produktnummer).trim()));
+  }
+  if (!linjer.length) return 'fortsett';
+  const sats = await visRabattSporsmal(o, linjer.length);
+  if (sats === null) return 'avbryt';
+  // Én linje om gangen (ventet på), aldri samtidige kall. Produktnummeret er nøkkelen når det står én gang på
+  // ordren (virker også for linjer som mangler id i databasen); står det flere ganger, brukes linjens id.
+  const antallPerNr = {};
+  (o.fikenLinjer || []).forEach(l => { const k = String(l?.produktnummer ?? '').trim(); antallPerNr[k] = (antallPerNr[k] || 0) + 1; });
+  for (const l of linjer) {
+    const nr = String(l.produktnummer).trim();
+    const ny = { ...l, rabatt: sats };
+    const ok = antallPerNr[nr] === 1
+      ? await oppdaterOrdreFikenLinje(o, l.produktnummer, ny)
+      : await oppdaterOrdreFikenLinjeVedId(o, l.id, ny, fikenLinjeNavn(l));
+    if (!ok) {
+      const el = document.getElementById('fikenLinjer_' + o.id);
+      if (el) el.innerHTML = fikenLinjerHTML(o);
+      return 'avbryt'; // visFikenLinjeFeil har alt vist feilen; ingenting sendes til Fiken
+    }
+  }
+  logChange(o, `Rabatt ${String(sats).replace('.', ',')} % satt på ${linjer.length === 1 ? '1 fakturalinje' : linjer.length + ' fakturalinjer'} før fakturering (kunden har ingen avtalt rabatt)`);
+  return 'fortsett';
+}
+
 async function fakturerViaFiken(id) {
   if (!me || me.rolle !== 'admin') return;
   const o = S.ordrer.find(x=>x.id===id); if(!o) return;
@@ -991,6 +1074,11 @@ async function fakturerViaFiken(id) {
   fikenFaktureringBrukRabatt = document.getElementById('brukRabatt_'+id)?.checked ?? true;
   const btn = document.getElementById('fakturerBtn_'+id);
   if (btn) { btn.disabled = true; btn.textContent = 'Oppretter kladd i Fiken...'; }
+  // Kunden har ingen avtalt rabatt (gul 'ingen_avtalt_rabatt'): spør admin FØR noe sendes til Fiken (Henriks ja, 30.11).
+  if ((await sporOmRabattHvisMangler(o, sjekk)) !== 'fortsett') {
+    if (btn) { btn.disabled = false; btn.textContent = '✔ Merk som fakturert (oppretter kladd i Fiken)'; }
+    return;
+  }
   const status = await kallFikenFakturer(id, {});
   if (status !== 'ok' && btn) { btn.disabled = false; btn.textContent = '✔ Merk som fakturert (oppretter kladd i Fiken)'; }
 }
