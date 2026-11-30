@@ -1151,6 +1151,31 @@ function velgKalSted(sted) {
   document.getElementById('kalStedInput').value = sted;
   renderKalStedForslag();
 }
+// Time på biltilsynet for en bil-ordre UTEN chassis.nr (Admin-ark kan ikke kobles, se bekreftKalenderSted,
+// fjernFraKalender og bekreftFlytt). save() skriver IKKE tid_biltilsynet* (ordreToDb har dem ikke), så før
+// 2026-11-30 ble en slik time aldri lagret i databasen (borte etter F5, og ingen påminnelse), og varslet-
+// flaggene ble aldri nullstilt. Målrettet update som adminArkLagreFelter(): de tre feltene pluss BEGGE
+// varslet-flaggene til false, så en ny/flyttet time gir et friskt varsel N min før og kvelden før.
+// Flaggene skrives bevisst ALDRI via save()/ordreToDb: en gammel lokal kopi ville da kunne sette et flagg
+// cron nettopp satte til true tilbake til false, og gi samme push to ganger.
+async function lagreBiltilsynTidPaaOrdre(o) {
+  const oppdatering = {
+    tid_biltilsynet: o.tidBiltilsynet || null,
+    tid_biltilsynet_tid: o.tidBiltilsynetTid || null,
+    tid_biltilsynet_sted: o.tidBiltilsynetSted || '',
+    biltilsyn_varslet: false,
+    biltilsyn_kveld_varslet: false
+  };
+  ignorerRealtimeFor.add(o.id);
+  setTimeout(()=>ignorerRealtimeFor.delete(o.id), 10000);
+  const { error } = await db.from('ordrer').update(oppdatering).eq('id', o.id);
+  if (error) {
+    console.error('Kunne ikke lagre time på biltilsynet på ordre:', error.message);
+    visToast('Kunne ikke lagre time på biltilsynet: ' + error.message);
+    return false;
+  }
+  return true;
+}
 async function bekreftKalenderSted() {
   const o = S.ordrer.find(x => x.id === kalenderStedOrdreId); if (!o) return;
   const sted = document.getElementById('kalStedInput').value.trim();
@@ -1178,6 +1203,7 @@ async function bekreftKalenderSted() {
     o.tidBiltilsynetSted = sted;
     logChange(o, 'Time på biltilsynet satt fra kalender: ' + o.tidBiltilsynet + ' ' + o.tidBiltilsynetTid + (sted?' '+sted:''));
     save(o.id);
+    await lagreBiltilsynTidPaaOrdre(o);
     visToast('Sted lagret på ordren. Legg til chassis.nr for at det også skal vises i Admin-arket.');
   }
   renderAll();
@@ -1228,6 +1254,7 @@ async function fjernFraKalender(id) {
     o.kalenderDato = ''; o.kalenderTid = '';
     o.tidBiltilsynet = ''; o.tidBiltilsynetTid = ''; o.tidBiltilsynetSted = '';
     save(id);
+    await lagreBiltilsynTidPaaOrdre(o);
   }
   renderOversikt();
   if (activeOrdreId === id) buildOrdreDetail();

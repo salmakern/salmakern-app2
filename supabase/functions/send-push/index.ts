@@ -145,6 +145,17 @@ function fmtDatoKort(iso: string): string {
   return `${d}.${m}`
 }
 
+// Biltilsyn-meldingene (samme dag, kvelden før og glemt time) bruker samme identifikator og stedformat.
+function biltilsynBil(o: { chassis?: string | null, regnr?: string | null, kunde?: string | null }): string {
+  return o.chassis || o.regnr || o.kunde || 'Bil'
+}
+function biltilsynStedTekst(o: { tid_biltilsynet_sted?: string | null }): string {
+  return o.tid_biltilsynet_sted ? ` (${o.tid_biltilsynet_sted})` : ''
+}
+// Glemt-sjekken: kl. 07:30 norsk tid, og statusene som viser at bilen er vist (eller kommet lenger).
+const GLEMT_BILTILSYN_MINUTT = 7 * 60 + 30
+const BILTILSYN_FERDIG_STATUSER = ['vist_biltilsyn', 'klar_henting', 'hentet']
+
 // Sender hver melding kun til abonnentene som hører til deltakerIder - tom/manglende
 // deltakerIder betyr "alle" (bevarer eksisterende oppførsel for biltilsyn-varsler m.m.).
 // ordreId (når meldingen faktisk gjelder én bestemt ordre) legges på url-en som
@@ -366,14 +377,86 @@ Deno.serve(async (req) => {
         const diff = (t * 60 + m) - naa.minutter
         const grense = reisetider.get(String(o.tid_biltilsynet_sted || '').trim().toLowerCase()) ?? 30
         if (diff >= 0 && diff <= grense) {
-          const bil = o.chassis || o.regnr || o.kunde || 'Bil'
-          const stedTekst = o.tid_biltilsynet_sted ? ` (${o.tid_biltilsynet_sted})` : ''
+          const bil = biltilsynBil(o)
+          const stedTekst = biltilsynStedTekst(o)
           meldinger.push({ title: 'Time på biltilsynet snart', body: `${bil} skal på biltilsynet kl. ${o.tid_biltilsynet_tid}${stedTekst}`, ordreId: o.id })
           varsletOrdreIder.push(o.id)
         }
       }
       if (varsletOrdreIder.length) {
         await supabase.from('ordrer').update({ biltilsyn_varslet: true }).in('id', varsletOrdreIder)
+      }
+
+      // --- Time på biltilsynet i morgen, sendes fra kl 18:00 kvelden før (2026-11-30) ---
+      // Et ekstra sikkerhetsnett i tillegg til varselet N minutter før (over), samme gate som
+      // møtene under. Eget flagg (biltilsyn_kveld_varslet, migrasjon 20261130100000), uavhengig av
+      // biltilsyn_varslet: begge nullstilles av klienten når tiden/datoen/stedet endres.
+      // Sendes til alle ansatte (ingen deltakerIder), som varselet samme dag.
+      if (naa.minutter >= 18 * 60) {
+        const { data: imorgen, error: imorgenErr } = await supabase
+          .from('ordrer')
+          .select('id, chassis, regnr, kunde, tid_biltilsynet, tid_biltilsynet_tid, tid_biltilsynet_sted')
+          .eq('tid_biltilsynet', imorgenDato(naa.dato))
+          .eq('biltilsyn_kveld_varslet', false)
+          .not('tid_biltilsynet_tid', 'is', null)
+        if (imorgenErr) console.error('Henting av biltilsyn i morgen feilet:', imorgenErr.message)
+        const kveldVarsletIder: string[] = []
+        for (const o of imorgen ?? []) {
+          if (!o.tid_biltilsynet_tid) continue
+          meldinger.push({
+            title: 'Time på biltilsynet i morgen',
+            body: `${biltilsynBil(o)} skal på biltilsynet i morgen kl. ${o.tid_biltilsynet_tid}${biltilsynStedTekst(o)}`,
+            ordreId: o.id,
+          })
+          kveldVarsletIder.push(o.id)
+        }
+        if (kveldVarsletIder.length) {
+          await supabase.from('ordrer').update({ biltilsyn_kveld_varslet: true }).in('id', kveldVarsletIder)
+        }
+      }
+
+      // --- Glemt eller ikke oppdatert biltilsyn-time, sendes én gang om morgenen (2026-11-30) ---
+      // Aktive bil-ordrer (ikke «kun ekstrautstyr») med en time på biltilsynet FØR i dag, der
+      // statusen aldri har kommet til Vist på biltilsynet (eller lenger). Én samlet melding, bare til
+      // administratorer. Intet flagg: cron kjører hvert 5. minutt på hele 5-minutter, så vinduet
+      // 07:30-07:34 treffes av nøyaktig én kjøring per dag (et vindu i stedet for nøyaktig 07:30,
+      // så en kjøring som starter noen sekunder for sent likevel teller). Forsvinner av seg selv
+      // når statusen oppdateres eller timen endres/fjernes.
+      if (naa.minutter >= GLEMT_BILTILSYN_MINUTT && naa.minutter < GLEMT_BILTILSYN_MINUTT + 5) {
+        const { data: glemte, error: glemtErr } = await supabase
+          .from('ordrer')
+          .select('id, chassis, regnr, kunde, tid_biltilsynet, tid_biltilsynet_tid, tid_biltilsynet_sted')
+          .eq('status', 'aktiv')
+          .eq('ordretype', 'bil')
+          .eq('kun_ekstrautstyr', false)
+          .lt('tid_biltilsynet', naa.dato)
+          .not('ordre_status', 'in', `(${BILTILSYN_FERDIG_STATUSER.join(',')})`)
+          .order('tid_biltilsynet', { ascending: true })
+        if (glemtErr) console.error('Henting av glemte biltilsyn-timer feilet:', glemtErr.message)
+        const liste = (glemte ?? []).filter((o: any) => o.tid_biltilsynet && !BILTILSYN_FERDIG_STATUSER.includes(o.ordre_status))
+        if (liste.length) {
+          const { data: adminer, error: adminErr } = await supabase
+            .from('ansatte')
+            .select('id')
+            .eq('rolle', 'admin')
+            .eq('aktiv', true)
+          if (adminErr) console.error('Henting av admin-liste feilet:', adminErr.message)
+          const adminIder = (adminer ?? []).map((a: any) => a.id)
+          // Tom deltakerliste betyr «alle» i sendTilAbonnenter: uten admin-mottakere sendes ingenting.
+          if (adminIder.length) {
+            const deler = liste.slice(0, 10).map((o: any) => {
+              const sted = o.tid_biltilsynet_sted ? `, ${o.tid_biltilsynet_sted}` : ''
+              return `${biltilsynBil(o)} (${fmtDatoKort(o.tid_biltilsynet)}${sted})`
+            })
+            if (liste.length > 10) deler.push(`og ${liste.length - 10} til`)
+            meldinger.push({
+              title: 'Sjekk biltilsyn-timer',
+              body: deler.join(' · '),
+              deltakerIder: adminIder,
+              ...(liste.length === 1 ? { ordreId: liste[0].id } : {}),
+            })
+          }
+        }
       }
 
       // --- Møter, sendes kl 18:00 kvelden før ---

@@ -125,7 +125,10 @@
 // se supabase/migrations/20261123100000_monteringsveiledninger.sql).
 // v119 - Montering: lagring via RPC lagre_monteringsveiledninger (migrasjon 20261128100000, IKKE kjørt ennå), så sletting
 // av den SISTE veiledningen ikke lenger reverseres stille av beskytt_innstillinger_lister (samme fiks for kontakter_slett).
-const CACHE = 'salmakern-v120';
+// v121 - Time på biltilsynet for en bil-ordre uten chassis.nr lagres nå i databasen (målrettet update, lagreBiltilsynTidPaaOrdre),
+// og alle steder som setter/flytter/fjerner timen nullstiller både biltilsyn_varslet og det nye biltilsyn_kveld_varslet
+// (varsel kvelden før, migrasjon 20261130100000 - må kjøres FØR denne klienten går ut).
+const CACHE = 'salmakern-v121';
 const BILDE_CACHE = 'salmakern-bilder-v1';
 const STATIC = [
   '/manifest.json',

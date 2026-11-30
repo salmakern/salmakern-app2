@@ -991,6 +991,7 @@ async function bekreftFlytt() {
     o.tidBiltilsynet = o.kalenderDato || '';
     o.tidBiltilsynetTid = o.kalenderTid || '';
     save(flyttOrdreId);
+    await lagreBiltilsynTidPaaOrdre(o);
   }
   closeModal('flytt'); renderAll();
   if (activeOrdreId===flyttOrdreId) buildOrdreDetail();
