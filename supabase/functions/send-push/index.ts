@@ -425,7 +425,7 @@ Deno.serve(async (req) => {
       if (naa.minutter >= GLEMT_BILTILSYN_MINUTT && naa.minutter < GLEMT_BILTILSYN_MINUTT + 5) {
         const { data: glemte, error: glemtErr } = await supabase
           .from('ordrer')
-          .select('id, chassis, regnr, kunde, tid_biltilsynet, tid_biltilsynet_tid, tid_biltilsynet_sted')
+          .select('id, chassis, regnr, kunde, tid_biltilsynet, tid_biltilsynet_tid, tid_biltilsynet_sted, ordre_status')
           .eq('status', 'aktiv')
           .eq('ordretype', 'bil')
           .eq('kun_ekstrautstyr', false)

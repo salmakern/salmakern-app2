@@ -147,7 +147,7 @@ describe('send-push: Time på biltilsynet i morgen (fra kl. 18:00 kvelden før)'
 describe('send-push: glemt/ikke oppdatert biltilsyn-time (kl. 07:30, bare admin)', () => {
   const blanding = () => [
     ordre({ id: 'ord_g1', chassis: 'TESTGLEMT0000001', tid_biltilsynet: '2026-11-28', tid_biltilsynet_tid: '10:00', tid_biltilsynet_sted: 'Tønsberg', ordre_status: 'paabegynt' }),
-    ordre({ id: 'ord_g2', regnr: 'TESTREG01', tid_biltilsynet: '2026-12-01', tid_biltilsynet_tid: '09:00', ordre_status: 'klar_biltilsyn' }),
+    ordre({ id: 'ord_g2', regnr: 'TESTREG01', tid_biltilsynet: '2026-12-01', tid_biltilsynet_tid: '09:00', ordre_status: 'klar_visning' }),
     ordre({ id: 'ord_vist', chassis: 'TESTVIST00000001', tid_biltilsynet: '2026-11-28', ordre_status: 'vist_biltilsyn' }),
     ordre({ id: 'ord_klar', chassis: 'TESTKLAR00000001', tid_biltilsynet: '2026-11-28', ordre_status: 'klar_henting' }),
     ordre({ id: 'ord_hentet', chassis: 'TESTHENT00000001', tid_biltilsynet: '2026-11-28', ordre_status: 'hentet' }),
