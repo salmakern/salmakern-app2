@@ -738,15 +738,39 @@ async function beregnGjennomsnittTidPerModell() {
   return resultat;
 }
 
+// Sperre mot å arkivere/lukke en UFAKTURERT bil-ordre (Henrik 2026-11-30: «Ja greit» til hard sperre med
+// admin-overstyring, etter at 27 arkiverte bil-ordrer viste seg å være ufakturerte; 25 av dem var lukket med
+// «Godkjenn og lukk», 9 hadde i tillegg «Arkivert»). Gjelder bil-ordrer, også «Kun ekstrautstyr» (de faktureres
+// som andre). Leveranser har sin egen regel (leveranseSjekkArkiver / leveranseKanArkiveres krever fakturert).
+// Brukt av arkiver() og bekreftGodkjenn(). Gir:
+//   null              - ingen sperre (fakturert, eller leveranse)
+//   'sperret'         - godkjenner (ikke admin): stopp med melding
+//   'admin_overstyr'  - admin: kan gå videre, men må bekrefte, og logglinjen sier at den ble lukket ufakturert
+const ARKIVER_UFAKTURERT_MELDING = 'Ordren er ikke fakturert og kan ikke arkiveres eller lukkes ennå. Fakturer den først (Fakturering), eller be en administrator om å gjøre det.';
+const ARKIVER_UFAKTURERT_LOGG = ' (arkivert UFAKTURERT - overstyrt av admin)';
+function arkiveringFakturaSperre(o) {
+  if (!o || erLeveranse(o) || o.fakturert) return null;
+  return (me && me.rolle === 'admin') ? 'admin_overstyr' : 'sperret';
+}
+function bekreftArkiverUfakturert(o) {
+  const navn = [o.chassis || o.regnr || '', o.kunde || ''].filter(Boolean).join(', ');
+  return confirm(`Ordren${navn ? ' (' + navn + ')' : ''} er IKKE fakturert.
+
+Vil du likevel arkivere den som admin? Det blir notert i loggen på ordren at den ble arkivert ufakturert.`);
+}
+
 async function arkiver(id) {
   // Ansatt skal ikke kunne arkivere ordre (bedt om av Henrik 2026-10-01) - kun godkjenner/admin.
   if (!me || !(me.rolle==='godkjenner'||me.rolle==='admin')) return;
   const o=S.ordrer.find(x=>x.id===id); if(!o) return;
+  const sperre = arkiveringFakturaSperre(o);
+  if (sperre === 'sperret') { visToast(ARKIVER_UFAKTURERT_MELDING); return; }
+  if (sperre === 'admin_overstyr' && !bekreftArkiverUfakturert(o)) return;
   o.status='arkivert';
   // logChange() persisterer logglinjen atomisk selv (se egen kommentar der) - denne
   // målrettede status-skrivingen sender derfor ikke lenger "endringer" selv (fjernet
   // 2026-10-22, samme rotårsak som dokumenter-kappløpet).
-  logChange(o, 'Arkivert');
+  logChange(o, 'Arkivert' + (sperre === 'admin_overstyr' ? ARKIVER_UFAKTURERT_LOGG : ''));
   planleggLocalSpeiling();
   // save() utelater bevisst status/endringer fra sin egen lagring (se kommentaren i
   // core.js save()) nettopp fordi EN SLIK målrettet oppdatering som denne skal styre
@@ -1002,6 +1026,15 @@ async function bekreftFlytt() {
 // GODKJENNING
 // ════════════════════════════════════════════════════
 async function bekreftGodkjenn() {
+  // «Godkjenn og lukk» arkiverer også ordren (status 'arkivert'), så samme fakturasperre som arkiver().
+  // Sjekkes FØR PIN-en, så en godkjenner som stoppes ikke bruker opp PIN-forsøk.
+  const oSperre = S.ordrer.find(x=>x.id===activeOrdreId);
+  const sperre = arkiveringFakturaSperre(oSperre);
+  if (sperre === 'sperret') {
+    document.getElementById('godkjErr').textContent = ARKIVER_UFAKTURERT_MELDING;
+    visToast(ARKIVER_UFAKTURERT_MELDING);
+    return;
+  }
   const pin=document.getElementById('godkjPIN').value;
   let godkjenner = null;
   let forMangeForsok = false;
@@ -1020,6 +1053,10 @@ async function bekreftGodkjenn() {
     return;
   }
   const o=S.ordrer.find(x=>x.id===activeOrdreId); if(!o) return;
+  // Admin: bekreft bevisst at en ufakturert bil-ordre lukkes (etter riktig PIN, før noe skrives).
+  // Regnes ut på nytt her: ordren kan ha blitt fakturert mens PIN-en ble sjekket.
+  const fakturaOverstyr = arkiveringFakturaSperre(o) === 'admin_overstyr';
+  if (fakturaOverstyr && !bekreftArkiverUfakturert(o)) return;
   const btn = document.querySelector('#godkjenn .btn.red');
   if (btn) { btn.disabled = true; btn.textContent = 'Lagrer...'; }
   o.godkjent=true; o.godkjennerNavn=godkjenner.navn; o.status='arkivert';
@@ -1028,7 +1065,7 @@ async function bekreftGodkjenn() {
   // logChange() persisterer logglinjen atomisk selv (se egen kommentar der) - denne
   // målrettede skrivingen sender derfor ikke lenger "endringer" selv (fjernet 2026-10-22,
   // samme rotårsak som dokumenter-kappløpet).
-  logChange(o, 'Godkjent og lukket av '+godkjenner.navn+overstyrTekst);
+  logChange(o, 'Godkjent og lukket av '+godkjenner.navn+overstyrTekst+(fakturaOverstyr ? ARKIVER_UFAKTURERT_LOGG : ''));
   planleggLocalSpeiling();
   // Samme manglende beskyttelse som arkiver() - denne målrettede status-skrivingen (se
   // kommentaren i core.js save()) manglet ignorerRealtimeFor (funnet 2026-10-14).

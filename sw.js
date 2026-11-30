@@ -128,7 +128,9 @@
 // v121 - Time på biltilsynet for en bil-ordre uten chassis.nr lagres nå i databasen (målrettet update, lagreBiltilsynTidPaaOrdre),
 // og alle steder som setter/flytter/fjerner timen nullstiller både biltilsyn_varslet og det nye biltilsyn_kveld_varslet
 // (varsel kvelden før, migrasjon 20261130100000 - må kjøres FØR denne klienten går ut).
-const CACHE = 'salmakern-v121';
+// v122 - Sperre: en UFAKTURERT bil-ordre kan ikke arkiveres eller «Godkjenn og lukk»-es av godkjenner (melding); admin kan,
+// etter en bekreftelse, og logglinjen sier «arkivert UFAKTURERT - overstyrt av admin» (arkiver/bekreftGodkjenn). Leveranser uendret.
+const CACHE = 'salmakern-v122';
 const BILDE_CACHE = 'salmakern-bilder-v1';
 const STATIC = [
   '/manifest.json',
