@@ -1044,6 +1044,16 @@ async function sporOmRabattHvisMangler(o, sjekk) {
   for (const l of linjer) {
     const nr = String(l.produktnummer).trim();
     const ny = { ...l, rabatt: sats };
+    if (antallPerNr[nr] !== 1 && /^fl_\d{10,}_[a-z0-9]+$/.test(String(l.id || ''))) {
+      // Samme produktnummer flere ganger, og DENNE linjen har bare en lokalt generert id
+      // (nyFikenLinjeId(), fl_<tid>_<tilfeldig> - tildelt av fikenLinjerHTML() som et rent
+      // visningssikkerhetsnett, aldri lagret i databasen). oppdaterOrdreFikenLinjeVedId() ville
+      // ikke funnet noen rad med den id-en og lagt til en NY linje i stedet for å fryse rabatten
+      // på den eksisterende - produktet hadde da blitt fakturert én gang for mye. Stopp i stedet
+      // for å gjette; last siden på nytt for å hente linjens ekte id fra databasen.
+      visToast(`Produktnr ${nr} står flere ganger på ordren, og en av linjene har ingen lagret id ennå - last siden på nytt og prøv igjen før fakturering.`, 'feil');
+      return 'avbryt';
+    }
     const ok = antallPerNr[nr] === 1
       ? await oppdaterOrdreFikenLinje(o, l.produktnummer, ny)
       : await oppdaterOrdreFikenLinjeVedId(o, l.id, ny, fikenLinjeNavn(l));

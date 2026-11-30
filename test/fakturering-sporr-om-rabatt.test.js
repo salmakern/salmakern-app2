@@ -213,6 +213,19 @@ describe('Fakturering: spør om rabatt når kunden ikke har noen avtalt rabatt',
     expect(edgeKall[0].serverLinjer).toHaveLength(2);
   });
 
+  it('samme produktnummer to ganger, men en av linjene har bare en lokalt generert id (aldri lagret i databasen): stopper i stedet for å risikere en dobbel linje', async () => {
+    const o = nyOrdre({ linjer: [{ id: 'fl_1796000000000_ab12c', produktnummer: '503', antall: 1 }, { id: 'ekte-db-id-2', produktnummer: '503', antall: 3 }] });
+    const toasts = [];
+    sandbox.visToast = (t) => toasts.push(t);
+    const p = sandbox.fakturerViaFiken(o.id);
+    await ventTil(() => sporsmalVist(o));
+    sandbox.besvarRabattSporsmal('null');
+    await p;
+    expect(edgeKall).toHaveLength(0);
+    expect(server.rpc.filter(r => r.navn === 'oppdater_ordre_fiken_linje_ved_id')).toHaveLength(0);
+    expect(toasts.join(' ')).toMatch(/ingen lagret id/);
+  });
+
   it('«Lag kladd i Fiken» på Fakturering-siden spør også', async () => {
     const o = nyOrdre();
     const p = sandbox.faktureringLagKladd(o.id);
