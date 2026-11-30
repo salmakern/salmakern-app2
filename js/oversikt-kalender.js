@@ -703,7 +703,13 @@ async function endreStatus(id, nyStatus) {
   // flyten). Er den ikke det ennå, skal den bli stående som aktiv slik at den fortsatt
   // dukker opp i "Til godkjenning"-lista på Mer-siden - ellers forsvinner den sporløst
   // inn i arkivet før noen har fått godkjent den.
-  let skalArkiveres = nyStatus === 'hentet' && tvangsflyt(o).every(t=>t.ok) && o.godkjent;
+  // Fakturert kreves også her (lagt til sammen med arkiveringFakturaSperre() i ordre-diverse.js,
+  // samme sak): uten dette kunne en godkjent, men IKKE fakturert ordre bli arkivert helt automatisk
+  // og stille her - nøyaktig den samme feilen sperren på arkiver()/bekreftGodkjenn() er bygget for
+  // å hindre, bare via en tredje, automatisk vei (settes til Hentet på en allerede godkjent ordre,
+  // f.eks. etter at admin har gjenopprettet en lukket ordre med gjenopprett() i arkiv-mer.js, som
+  // setter status='aktiv' men lar godkjent stå).
+  let skalArkiveres = nyStatus === 'hentet' && tvangsflyt(o).every(t=>t.ok) && o.godkjent && o.fakturert;
   // Bekreft før den faktisk forsvinner fra aktive ordre - et feilklikk på "Hentet" (f.eks.
   // fra den delte Booking-kontoen) skal ikke kunne arkivere en ordre stille i bakgrunnen.
   // Svarer man nei, settes statusen fortsatt til Hentet - det er bare selve arkiveringen

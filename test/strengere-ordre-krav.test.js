@@ -263,3 +263,43 @@ describe('Admin kan overstyre begge kravene, men bare med et bevisst, synlig val
     expect(ordre.ordreStatus).toBe('ikke_paabegynt');
   });
 });
+
+// Hullet funnet ved verifisering av arkiveringFakturaSperre() (2026-11-30, se test/arkiver-ufakturert-sperre.test.js): endreStatus()
+// arkiverer en bil-ordre HELT AUTOMATISK (ingen knapp, ingen admin-overstyring) når den settes til "Hentet", er godkjent og
+// tvangsflyt er oppfylt - uten noen gang å sjekke fakturert. En godkjent, aktiv, IKKE fakturert bil-ordre oppstår i praksis når
+// admin gjenoppretter en tidligere lukket ordre (gjenopprett() i js/arkiv-mer.js setter status='aktiv', men lar godkjent stå) -
+// bekreftet i produksjon: nøyaktig én slik ordre fantes 30.11. Rettet ved å legge "&& o.fakturert" inn i skalArkiveres-betingelsen.
+describe('Automatisk arkivering ved "Hentet" krever nå også fakturert (hull tettet 2026-11-30)', () => {
+  let sandbox, ordre;
+  beforeEach(() => {
+    sandbox = nyEnvironment();
+    settDbUtfall(sandbox, true);
+    sandbox.confirm = () => true; // "oppfyller tvangsflyt og er godkjent - vil bli arkivert automatisk"
+  });
+  function godkjentOrdre(over = {}) {
+    return fullOrdre({ ordreStatus: 'klar_henting', godkjent: true, fakturert: false, ...over });
+  }
+
+  it('godkjent, IKKE fakturert bil: settes til Hentet, men arkiveres IKKE automatisk', async () => {
+    ordre = godkjentOrdre();
+    sandbox._setS({ ordrer: [ordre] });
+    await sandbox.endreStatus('ord_1', 'hentet');
+    expect(ordre.ordreStatus).toBe('hentet');
+    expect(ordre.status).toBe('aktiv');
+  });
+
+  it('godkjent OG fakturert bil: arkiveres automatisk som før', async () => {
+    ordre = godkjentOrdre({ fakturert: true });
+    sandbox._setS({ ordrer: [ordre] });
+    await sandbox.endreStatus('ord_1', 'hentet');
+    expect(ordre.ordreStatus).toBe('hentet');
+    expect(ordre.status).toBe('arkivert');
+  });
+
+  it('IKKE godkjent, IKKE fakturert bil: fortsatt ikke arkivert (uendret oppførsel fra før - godkjent-kravet alene er nok)', async () => {
+    ordre = godkjentOrdre({ godkjent: false });
+    sandbox._setS({ ordrer: [ordre] });
+    await sandbox.endreStatus('ord_1', 'hentet');
+    expect(ordre.status).toBe('aktiv');
+  });
+});
