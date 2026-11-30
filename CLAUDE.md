@@ -695,6 +695,36 @@ Kravet lagt til 2026-11-20 (se `sw.js` v105: minst én ansatt meldt på, alle 6 
 
 Da «Bilen er hentet»-varselet ble gjort automatisk (2026-11-17, se avsnittet om Admin-ark/Frakt-e-post og `adminArkVarsleHentetAuto()`), sendte det fortsatt `avsenderNavn: me?.navn` - altså navnet til hvilken som helst ansatt som tilfeldigvis utløste statusendringen til Hentet, selv om de aldri bevisst trykket noen knapp for å sende e-posten. Henrik 25.11: «men det skal bli sendt fra Jan Børre Sigurdsen». `adminArkSendHentetEpost()` i `js/admin-ark.js` (felles for automatikken OG reserveknappen `adminArkVarsleHentetManuelt`) bruker nå en fast konstant `HENTET_EPOST_AVSENDER = 'Jan Børre Sigurdsen'` i stedet for `me?.navn` - samme signatur-navn som Vegvesen-dokumentene (`js/vegvesen-dokumenter.js`, «Innehaver»/«Teknisk leder»), og av samme grunn: e-posten skal ikke se ut som om en tilfeldig ansatt personlig skrev/sendte den. De ANDRE frakt-e-postene (`adminArkFraktBestill` m.fl.) er BEVISST uendret - de sendes fortsatt av en bevisst admin-handling og signeres av den innloggede ansatte. `sw.js` CACHE v112. Test: `test/hentet-auto-gronn.test.js` (oppdatert). QA: punkt 56.
 
+## Biltilsyn: varsel kvelden før og glemt-time-sjekk (2026-11-30, UTRULLET samme dag)
+
+Henrik: «vi må ha noen sikkerheter rundt visning på biltilsynet, sånn at timene i Tønsberg og andre steder ikke blir glemt». Det fantes allerede et 30-min-varsel
+samme dag (`biltilsyn_varslet`, se avsnittet om PIN/øktgrense-nære ting lenger opp og `supabase/functions/send-push/index.ts`), konfigurerbart per sted via Mer →
+«Reisetid pr. kontrollstasjon» (`innstillinger.biltilsyn_reisetider`) - men denne listen var **helt tom** i produksjon (sjekket 30.11): alle steder, også Tønsberg,
+brukte standard 30 min, trolig for lite til faktisk å rekke frem. Lagt inn 30.11 etter Henriks egne oppgitte tall (kjøretid + 15 min klargjøring): Skien 30,
+Notodden 85, Tønsberg 90, Drammen 120, Arendal 120 minutter.
+
+To nye, uavhengige varsler lagt til i samme `paaminnelser_sjekk`-gren i `send-push`:
+- **«Time på biltilsynet i morgen»** (fra kl. 18:00, samme sperre som møter): ny kolonne `ordrer.biltilsyn_kveld_varslet` (migrasjon
+  `20261130100000_biltilsyn_kveld_varsel.sql`), sendes til ALLE ansatte (som samme-dags-varselet), markeres sendt i samme kall.
+- **«Sjekk biltilsyn-timer»** (kl. 07:30-07:34, nøyaktig én gang per dag siden cron kjører hvert 5. minutt): én samlet melding (maks 10 biler + «og N til»), bare
+  til **aktive administratorer**, for aktive bil-ordrer (ikke leveranse, ikke «kun ekstrautstyr») med en biltilsyn-time FØR i dag der status aldri kom til «Vist
+  på biltilsynet» (eller lenger) - altså en time som enten ble glemt, eller ble vist uten at noen oppdaterte status. Ingen flagg/kolonne trengs: spørringen er
+  fersk hver morgen og forsvinner av seg selv når status rettes eller timen endres/fjernes. Henrik sa ja (30.11) til at de første kjøringene umiddelbart ville
+  varsle om 2 reelle ordre som alt sto slik.
+- **Reell, separat bug funnet og rettet i samme runde**: for ordrer UTEN chassis.nr ble selve biltilsyn-timen (dato/tid/sted) aldri lagret i databasen i det hele
+  tatt - `ordreToDb()` manglet `tid_biltilsynet*`-feltene, så `save()` skrev dem aldri. Timen forsvant ved neste innlasting, og ingen påminnelse kunne noensinne
+  gå ut for en slik ordre. 0 aktive ordrer var rammet 30.11 (ren flaks). Rettet med en egen, MÅLRETTET skrivefunksjon `lagreBiltilsynTidPaaOrdre(o)` i
+  `js/oversikt-kalender.js` (ikke lagt inn i `ordreToDb`/`save()` - det kunne latt en gammel lokal kopi sette et flagg cron nettopp satte til true tilbake til
+  false og sendt samme varsel to ganger), kalt fra `bekreftKalenderSted()`, `fjernFraKalender()` (begge i `js/oversikt-kalender.js`) og `bekreftFlytt()` (i
+  `js/ordre-diverse.js`) sine no-chassis-grener.
+- **Nullstilling av «allerede varslet»-flaggene** (begge: det gamle `biltilsyn_varslet` og det nye `biltilsyn_kveld_varslet`) skjer nå på alle de stedene som
+  kan sette/endre en biltilsyn-time: `adminArkLagreFelter()` i `js/admin-ark.js` (uendret for det gamle flagget, nytt flagg lagt til) og de tre
+  no-chassis-kallene over (tidligere en reell, udekket svakhet: en flyttet time uten chassis.nr nullstilte ALDRI det gamle flagget).
+- Verifisert live 30.11: SQL-testen (`supabase/tester/biltilsyn_kveld_varsel_TEST_body.sql`, 7 kontroller) kjørt i en rullet-tilbake transaksjon mot produksjon
+  FØR migrasjonen, alle OK; migrasjonen og `functions deploy send-push` kjørt; cron bekreftet 200 OK rett etterpå (`net._http_response`).
+- `sw.js` CACHE v121. Vakt: `test/biltilsyn-varslet-nullstilling.test.js`, `test/send-push-biltilsyn-sikkerhetsnett.test.js`.
+- **Ikke gjort i denne runden** (Henrik ba om å vente): gjennomgang av fakturering og dokumenter (egen, senere runde).
+
 ## Daglig automatisk QA-gjennomgang
 
 En planlagt oppgave (`salmakern-booking-daglig-qa`, kl. 04:00 hver natt) gjør en full
