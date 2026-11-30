@@ -978,18 +978,29 @@ function dobbelOmbyggingNumre(o) {
 // Spør om rabatt når kunden ikke har noen avtalt rabatt (Henrik 30.11: «Ja» til at appen skal stoppe og spørre
 // i stedet for bare å vise den gule advarselen 'ingen_avtalt_rabatt'). Gjelder BARE den grunnen, og bare når
 // «Bruk kundens avtalte rabatt» er på (av = 0 % uansett, ingenting å spørre om).
-// Svaret brukes med den mekanismen fiken-fakturer allerede har: en FROSSET rabatt på fakturalinjen (l.rabatt, som
+// Separate satser for ombygging og ekstra utstyr (Henrik 30.11: «separate satser sånn det er i portalen» -
+// samme todeling som portal_kunde_rabatt/fiken_kunde_rabatt allerede bruker til selve faktureringen). Hver linje
+// kategoriseres likt som fiken-fakturer sin linjeKategori() (supabase/functions/fiken-fakturer/index.ts): eksplisitt
+// fiken_priser.kategori når satt, ellers navnegjetting (/ombygg/i i produktnavnet). Modulsystem-linjer spørres
+// ALDRI om (0 % er bevisst der kunden ikke finnes i portalen, se fiken-fakturer) - filtrert bort under, som før.
+// Svaret brukes med mekanismen fiken-fakturer allerede har: en FROSSET rabatt på fakturalinjen (l.rabatt, som
 // portal-bestillingenes linjer, s08-048). Serveren bruker da linjens egen sats i stedet for kundens (som mangler),
 // og stopper ikke lenger med «ikke satt noe sted». Satsen skrives atomisk på hver linje som mangler den, via de
-// vanlige linje-RPC-ene (oppdater_ordre_fiken_linje / _ved_id). Kundens faste rabatt (portal/fiken_kunde_rabatt)
-// endres IKKE: svaret gjelder bare denne ordren.
+// vanlige linje-RPC-ene (oppdater_ordre_fiken_linje / _ved_id).
+// «Lagre som kundens faste rabatt» (Henrik 30.11): vises BARE når kunden har en kjent Fiken-kobling
+// (S.fikenKundeAlias, satt når kunden er bekreftet mot Fiken minst én gang før) - det er den eneste kilden til
+// fiken_contact_id uten et ekstra Fiken-oppslag. Huket av skrives satsen(e) rett til fiken_kunde_rabatt ETTER at
+// fakturalinjene er frosset og FØR kladden opprettes, med samme «ikke overskriv en rad som finnes fra før»-vern som
+// bekreftFikenKunde() (en rad kan ikke oppstå i mellomtiden her - 'ingen_avtalt_rabatt' fyres bare når alias finnes
+// OG ingen rad gjør det, se fakturaSjekk - men sjekken gjentas likevel som et rent forsvar). Lagringen er
+// best-effort: feiler den, fortsetter faktureringen (satsen er uansett alt frosset på linjene) - bare en toast.
 // Linjer som ikke trenger sats røres ikke: overstyrt beløp (drivstoff, frakt: aldri rabatt), linjer med frosset
-// rabatt fra før, linjer uten produktnummer, og modulsystem-produkter (fiken_priser.kategori: de får 0 % når kunden
-// ikke finnes i portalen, og skal bevisst ikke ha forhandlerrabatt).
+// rabatt fra før, linjer uten produktnummer, og modulsystem-produkter.
 // Svarer 'fortsett' (send til Fiken) eller 'avbryt' (ingenting er sendt; satsen kan være satt på noen linjer hvis
 // lagringen feilet midt i, og ordren viser da det som faktisk er lagret).
 // ============================================================
 let _rabattSporsmalSvar = null; // resolve-funksjonen til spørsmålet som står åpent (høyst ett om gangen)
+let _rabattSporsmalVisOmbygging = false, _rabattSporsmalVisEkstra = false, _rabattSporsmalKanLagre = false;
 function lesRabattSats(tekst) {
   const s = String(tekst ?? '').trim().replace(',', '.').replace(/\s*%$/, '');
   if (!/^\d{1,3}(\.\d{1,2})?$/.test(s)) return null;
@@ -1002,68 +1013,138 @@ function rabattSporsmalLinjer(o) {
     && typeof l.rabatt !== 'number'
     && String(l.produktnummer ?? '').trim() !== '');
 }
-// Viser spørsmålet og gir et løfte: satsen (tall 0-100) eller null (avbrutt).
-function visRabattSporsmal(o, antallLinjer) {
+// Speiler erOmbyggingslinje()/linjeKategori() i supabase/functions/fiken-fakturer/index.ts (samme heuristikk),
+// men bruker den lokale fiken_priser-cachen (navn, kategori) i stedet for Fiken sitt live produktnavn - en grov
+// tilnærming med vilje: et produkt fiken_priser ikke kjenner til ennå faller til 'ekstra' (samme nøytrale
+// standardvalg som serveren uten eksplisitt kategori og uten treff på navnegjettingen).
+function erOmbyggingslinjeKlient(produktnavn) {
+  return /ombygg/i.test(produktnavn || '');
+}
+function linjeKategoriKlient(produktnummer, info) {
+  const eksplisitt = info?.kategori;
+  if (eksplisitt === 'ombygging') return 'ombygging';
+  if (eksplisitt === 'ekstra_utstyr') return 'ekstra';
+  if (eksplisitt === 'modulsystem') return 'modulsystem';
+  return erOmbyggingslinjeKlient(info?.navn) ? 'ombygging' : 'ekstra';
+}
+// Viser spørsmålet og gir et løfte: { ombygging, ekstra (tall 0-100 der det ble spurt, ellers null), lagreFast } eller null (avbrutt).
+function visRabattSporsmal(o, antallOmbygging, antallEkstra, kanLagreFast) {
   if (_rabattSporsmalSvar) _rabattSporsmalSvar(null); // et gammelt, ubesvart spørsmål regnes som avbrutt
+  _rabattSporsmalVisOmbygging = antallOmbygging > 0;
+  _rabattSporsmalVisEkstra = antallEkstra > 0;
+  _rabattSporsmalKanLagre = !!kanLagreFast;
   document.getElementById('fikenRabattKunde').textContent = o.kunde || '';
-  document.getElementById('fikenRabattAntall').textContent = antallLinjer === 1 ? '1 fakturalinje' : antallLinjer + ' fakturalinjer';
-  document.getElementById('fikenRabattSats').value = '';
+  document.getElementById('fikenRabattOmbyggingRad').style.display = _rabattSporsmalVisOmbygging ? '' : 'none';
+  document.getElementById('fikenRabattEkstraRad').style.display = _rabattSporsmalVisEkstra ? '' : 'none';
+  document.getElementById('fikenRabattAntallOmbygging').textContent = antallOmbygging === 1 ? '1 fakturalinje' : antallOmbygging + ' fakturalinjer';
+  document.getElementById('fikenRabattAntallEkstra').textContent = antallEkstra === 1 ? '1 fakturalinje' : antallEkstra + ' fakturalinjer';
+  document.getElementById('fikenRabattSatsOmbygging').value = '';
+  document.getElementById('fikenRabattSatsEkstra').value = '';
   document.getElementById('fikenRabattErr').textContent = '';
+  document.getElementById('fikenRabattLagreRad').style.display = _rabattSporsmalKanLagre ? '' : 'none';
+  document.getElementById('fikenRabattLagreFast').checked = false;
   openModal('fikenRabattSporsmal');
   return new Promise(resolve => {
     _rabattSporsmalSvar = (svar) => { _rabattSporsmalSvar = null; closeModal('fikenRabattSporsmal'); resolve(svar); };
   });
 }
-// Knappene i modalen: 'sats' (bruk satsen i feltet), 'null' (0 %, fortsett) og 'avbryt' (også klikk utenfor).
+// Knappene i modalen: 'sats' (bruk satsen/satsene i feltene), 'null' (0 %, fortsett) og 'avbryt' (også klikk utenfor).
 function besvarRabattSporsmal(valg) {
   if (!_rabattSporsmalSvar) return;
   if (valg === 'avbryt') { _rabattSporsmalSvar(null); return; }
-  if (valg === 'null') { _rabattSporsmalSvar(0); return; }
-  const sats = lesRabattSats(document.getElementById('fikenRabattSats').value);
-  if (sats === null) { document.getElementById('fikenRabattErr').textContent = 'Skriv en sats mellom 0 og 100 (f.eks. 20 eller 12,5), eller velg «0 %, fortsett»'; return; }
-  _rabattSporsmalSvar(sats);
+  const lagreFast = _rabattSporsmalKanLagre && !!document.getElementById('fikenRabattLagreFast').checked;
+  if (valg === 'null') {
+    _rabattSporsmalSvar({ ombygging: _rabattSporsmalVisOmbygging ? 0 : null, ekstra: _rabattSporsmalVisEkstra ? 0 : null, lagreFast });
+    return;
+  }
+  let ombygging = null, ekstra = null;
+  if (_rabattSporsmalVisOmbygging) {
+    ombygging = lesRabattSats(document.getElementById('fikenRabattSatsOmbygging').value);
+    if (ombygging === null) { document.getElementById('fikenRabattErr').textContent = 'Skriv en gyldig ombygging-sats mellom 0 og 100 (f.eks. 20 eller 12,5), eller velg «0 %, fortsett»'; return; }
+  }
+  if (_rabattSporsmalVisEkstra) {
+    ekstra = lesRabattSats(document.getElementById('fikenRabattSatsEkstra').value);
+    if (ekstra === null) { document.getElementById('fikenRabattErr').textContent = 'Skriv en gyldig ekstra utstyr-sats mellom 0 og 100 (f.eks. 20 eller 12,5), eller velg «0 %, fortsett»'; return; }
+  }
+  _rabattSporsmalSvar({ ombygging, ekstra, lagreFast });
+}
+// Lagrer satsen(e) som kundens faste rabatt i fiken_kunde_rabatt - kalt bare når huket av OG alias er kjent.
+// Samme «ikke overskriv en rad som finnes fra før»-vern som bekreftFikenKunde() (linje ~1125) - ren forsvarskode,
+// siden 'ingen_avtalt_rabatt' i praksis ikke fyres når raden alt finnes (se fakturaSjekk). Best-effort: feiler
+// lagringen, fortsetter faktureringen likevel (bare en toast) - satsen er uansett alt frosset på linjene.
+async function lagreRabattSomFast(o, alias, svar) {
+  if (!db) return;
+  const eksisterende = (S.fikenKundeRabatt || []).find(r => r.fiken_contact_id === alias.fiken_contact_id);
+  if (eksisterende) {
+    visToast(`Kunden har allerede en avtalt rabatt i Fiken-rabatt (ombygging ${eksisterende.rabatt_ombygging ?? 'ikke satt'}%, ekstra utstyr ${eksisterende.rabatt_ekstra_utstyr ?? 'ikke satt'}%) - den er IKKE endret.`);
+    return;
+  }
+  const rad = { fiken_contact_id: alias.fiken_contact_id, fiken_navn: o.kunde || '', oppdatert_av: me?.navn || '' };
+  if (svar.ombygging !== null) rad.rabatt_ombygging = svar.ombygging;
+  if (svar.ekstra !== null) rad.rabatt_ekstra_utstyr = svar.ekstra;
+  const { error } = await db.from('fiken_kunde_rabatt').upsert(rad, { onConflict: 'fiken_contact_id' });
+  if (error) { visToast('Kunne ikke lagre kundens faste rabatt: ' + error.message); return; }
+  S.fikenKundeRabatt = [...(S.fikenKundeRabatt || []), { rabatt_ombygging: null, rabatt_ekstra_utstyr: null, ...rad }];
+  visToast('Rabatten er lagret som kundens faste rabatt i Fiken-rabatt', 'ok');
 }
 async function sporOmRabattHvisMangler(o, sjekk) {
   if (!fikenFaktureringBrukRabatt) return 'fortsett';
   if (!(sjekk || fakturaSjekk(o)).grunner.some(g => g.kode === 'ingen_avtalt_rabatt')) return 'fortsett';
-  let linjer = rabattSporsmalLinjer(o);
-  if (linjer.length && db) {
-    const nr = [...new Set(linjer.map(l => String(l.produktnummer).trim()))];
-    const { data, error } = await db.from('fiken_priser').select('produktnummer, kategori').in('produktnummer', nr);
-    if (error) { visToast('Kunne ikke sjekke produktene før fakturering (' + error.message + ') - ingenting er sendt til Fiken. Prøv igjen.', 'feil'); return 'avbryt'; }
-    const modul = new Set((data || []).filter(p => p && p.kategori === 'modulsystem').map(p => String(p.produktnummer)));
-    linjer = linjer.filter(l => !modul.has(String(l.produktnummer).trim()));
-  }
+  const linjer = rabattSporsmalLinjer(o);
   if (!linjer.length) return 'fortsett';
-  const sats = await visRabattSporsmal(o, linjer.length);
-  if (sats === null) return 'avbryt';
+  const prisInfo = new Map();
+  if (db) {
+    const nr = [...new Set(linjer.map(l => String(l.produktnummer).trim()))];
+    const { data, error } = await db.from('fiken_priser').select('produktnummer, navn, kategori').in('produktnummer', nr);
+    if (error) { visToast('Kunne ikke sjekke produktene før fakturering (' + error.message + ') - ingenting er sendt til Fiken. Prøv igjen.', 'feil'); return 'avbryt'; }
+    (data || []).forEach(p => { if (p) prisInfo.set(String(p.produktnummer).trim(), p); });
+  }
+  const gruppert = linjer
+    .map(l => ({ l, kategori: linjeKategoriKlient(String(l.produktnummer).trim(), prisInfo.get(String(l.produktnummer).trim())) }))
+    .filter(x => x.kategori !== 'modulsystem');
+  if (!gruppert.length) return 'fortsett';
+  const ombyggingLinjer = gruppert.filter(x => x.kategori === 'ombygging').map(x => x.l);
+  const ekstraLinjer = gruppert.filter(x => x.kategori === 'ekstra').map(x => x.l);
+  const alias = o.kunde ? (S.fikenKundeAlias || []).find(a => a.alias === o.kunde) : null;
+  const svar = await visRabattSporsmal(o, ombyggingLinjer.length, ekstraLinjer.length, !!alias);
+  if (!svar) return 'avbryt';
   // Én linje om gangen (ventet på), aldri samtidige kall. Produktnummeret er nøkkelen når det står én gang på
   // ordren (virker også for linjer som mangler id i databasen); står det flere ganger, brukes linjens id.
   const antallPerNr = {};
   (o.fikenLinjer || []).forEach(l => { const k = String(l?.produktnummer ?? '').trim(); antallPerNr[k] = (antallPerNr[k] || 0) + 1; });
-  for (const l of linjer) {
-    const nr = String(l.produktnummer).trim();
-    const ny = { ...l, rabatt: sats };
-    if (antallPerNr[nr] !== 1 && /^fl_\d{10,}_[a-z0-9]+$/.test(String(l.id || ''))) {
-      // Samme produktnummer flere ganger, og DENNE linjen har bare en lokalt generert id
-      // (nyFikenLinjeId(), fl_<tid>_<tilfeldig> - tildelt av fikenLinjerHTML() som et rent
-      // visningssikkerhetsnett, aldri lagret i databasen). oppdaterOrdreFikenLinjeVedId() ville
-      // ikke funnet noen rad med den id-en og lagt til en NY linje i stedet for å fryse rabatten
-      // på den eksisterende - produktet hadde da blitt fakturert én gang for mye. Stopp i stedet
-      // for å gjette; last siden på nytt for å hente linjens ekte id fra databasen.
-      visToast(`Produktnr ${nr} står flere ganger på ordren, og en av linjene har ingen lagret id ennå - last siden på nytt og prøv igjen før fakturering.`, 'feil');
-      return 'avbryt';
+  const grupper = [
+    { linjer: ombyggingLinjer, sats: svar.ombygging, tekst: 'ombygging' },
+    { linjer: ekstraLinjer, sats: svar.ekstra, tekst: 'ekstra utstyr' },
+  ];
+  const loggDeler = [];
+  for (const gruppe of grupper) {
+    if (!gruppe.linjer.length) continue;
+    for (const l of gruppe.linjer) {
+      const nr = String(l.produktnummer).trim();
+      const ny = { ...l, rabatt: gruppe.sats };
+      if (antallPerNr[nr] !== 1 && /^fl_\d{10,}_[a-z0-9]+$/.test(String(l.id || ''))) {
+        // Samme produktnummer flere ganger, og DENNE linjen har bare en lokalt generert id
+        // (nyFikenLinjeId(), fl_<tid>_<tilfeldig> - tildelt av fikenLinjerHTML() som et rent
+        // visningssikkerhetsnett, aldri lagret i databasen). oppdaterOrdreFikenLinjeVedId() ville
+        // ikke funnet noen rad med den id-en og lagt til en NY linje i stedet for å fryse rabatten
+        // på den eksisterende - produktet hadde da blitt fakturert én gang for mye. Stopp i stedet
+        // for å gjette; last siden på nytt for å hente linjens ekte id fra databasen.
+        visToast(`Produktnr ${nr} står flere ganger på ordren, og en av linjene har ingen lagret id ennå - last siden på nytt og prøv igjen før fakturering.`, 'feil');
+        return 'avbryt';
+      }
+      const ok = antallPerNr[nr] === 1
+        ? await oppdaterOrdreFikenLinje(o, l.produktnummer, ny)
+        : await oppdaterOrdreFikenLinjeVedId(o, l.id, ny, fikenLinjeNavn(l));
+      if (!ok) {
+        const el = document.getElementById('fikenLinjer_' + o.id);
+        if (el) el.innerHTML = fikenLinjerHTML(o);
+        return 'avbryt'; // visFikenLinjeFeil har alt vist feilen; ingenting sendes til Fiken
+      }
     }
-    const ok = antallPerNr[nr] === 1
-      ? await oppdaterOrdreFikenLinje(o, l.produktnummer, ny)
-      : await oppdaterOrdreFikenLinjeVedId(o, l.id, ny, fikenLinjeNavn(l));
-    if (!ok) {
-      const el = document.getElementById('fikenLinjer_' + o.id);
-      if (el) el.innerHTML = fikenLinjerHTML(o);
-      return 'avbryt'; // visFikenLinjeFeil har alt vist feilen; ingenting sendes til Fiken
-    }
+    loggDeler.push(`${gruppe.tekst} ${String(gruppe.sats).replace('.', ',')} % på ${gruppe.linjer.length === 1 ? '1 fakturalinje' : gruppe.linjer.length + ' fakturalinjer'}`);
   }
-  logChange(o, `Rabatt ${String(sats).replace('.', ',')} % satt på ${linjer.length === 1 ? '1 fakturalinje' : linjer.length + ' fakturalinjer'} før fakturering (kunden har ingen avtalt rabatt)`);
+  logChange(o, `Rabatt satt før fakturering (kunden har ingen avtalt rabatt): ${loggDeler.join(', ')}`);
+  if (svar.lagreFast && alias) await lagreRabattSomFast(o, alias, svar);
   return 'fortsett';
 }
 

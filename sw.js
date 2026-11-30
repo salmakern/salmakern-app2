@@ -132,7 +132,10 @@
 // etter en bekreftelse, og logglinjen sier «arkivert UFAKTURERT - overstyrt av admin» (arkiver/bekreftGodkjenn). Leveranser uendret.
 // v123 - Fakturering: kunden har ingen avtalt rabatt -> appen spør før kladden lages («0 %, fortsett» eller en sats), og svaret fryses
 // på fakturalinjene som mangler rabatt (l.rabatt, samme vei som portal-linjene); kundens faste rabatt endres ikke
-const CACHE = 'salmakern-v123';
+// v124 - Rabatt-spørsmålet har nå SEPARATE satser for ombygging og ekstra utstyr (som i Forhandlerportalen), og en
+// avkrysning «Lagre som kundens faste rabatt» (vist bare når kunden har en kjent Fiken-kobling) som skriver satsen(e)
+// rett til fiken_kunde_rabatt - bare kategoriene som faktisk ble spurt om, aldri en gjettet 0/null for den andre
+const CACHE = 'salmakern-v124';
 const BILDE_CACHE = 'salmakern-bilder-v1';
 const STATIC = [
   '/manifest.json',

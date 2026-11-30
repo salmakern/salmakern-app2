@@ -10,8 +10,15 @@ const app = lastApp();
 const { sandbox, S } = app;
 const EKTE = { edgeFetch: sandbox.edgeFetch, visToast: sandbox.visToast };
 
+// Default-kategorisering for testlinjene (500 = ombygging, 503 = ekstra utstyr) - speiler virkeligheten
+// (500 er standard ombygging-produktnummeret) og gjør at de fleste tester naturlig øver på BEGGE satsene.
+const DEFAULT_PRISER = [
+  { produktnummer: '500', navn: 'Standard ombygging', kategori: 'ombygging' },
+  { produktnummer: '503', navn: 'Takluke', kategori: 'ekstra_utstyr' },
+];
+
 let server; // «databasens» kopi av fikenLinjer per ordre, og alle kall
-function lagDb({ priser = [], prisFeil = null, rpcFeil = null } = {}) {
+function lagDb({ priser = DEFAULT_PRISER, prisFeil = null, rpcFeil = null, fikenKundeRabattFeil = null } = {}) {
   const kjede = (res) => {
     const p = Promise.resolve(res);
     const h = new Proxy(function () {}, {
@@ -24,6 +31,14 @@ function lagDb({ priser = [], prisFeil = null, rpcFeil = null } = {}) {
     from(tabell) {
       server.from.push(tabell);
       if (tabell === 'fiken_priser') return kjede({ data: prisFeil ? null : priser, error: prisFeil });
+      if (tabell === 'fiken_kunde_rabatt') {
+        return {
+          upsert(rad, opts) {
+            server.fikenKundeRabattUpsert.push({ rad: structuredClone(rad), opts });
+            return Promise.resolve({ data: null, error: fikenKundeRabattFeil });
+          },
+        };
+      }
       return kjede({ data: null, error: null });
     },
     async rpc(navn, a) {
@@ -70,7 +85,7 @@ function nyOrdre({ linjer = LINJER(), ...over } = {}) {
 }
 
 beforeEach(() => {
-  server = { linjer: {}, rpc: [], from: [] };
+  server = { linjer: {}, rpc: [], from: [], fikenKundeRabattUpsert: [] };
   edgeKall = []; toasts = [];
   S.ordrer = []; S.kontakter = []; S.portalKundeRabatt = [];
   S.fikenKundeAlias = [{ alias: 'TEST Kunde AS', fiken_contact_id: 555 }];
@@ -95,35 +110,141 @@ describe('Fakturering: spør om rabatt når kunden ikke har noen avtalt rabatt',
     expect(sandbox.fakturaSjekk(o).grunner.map(g => g.kode)).toContain('ingen_avtalt_rabatt');
   });
 
-  it('(1) stopper og viser spørsmålet, uten å kalle Fiken', async () => {
+  it('(1) stopper og viser spørsmålet, uten å kalle Fiken - med begge felt og «lagre fast»-boksen synlige', async () => {
     const o = nyOrdre();
     const p = sandbox.fakturerViaFiken(o.id);
     await ventTil(() => sporsmalVist(o));
     expect(sporsmalVist(o)).toBe(true);
-    expect(el('fikenRabattAntall').textContent).toBe('2 fakturalinjer'); // drivstofflinjen (beløp) telles ikke
+    // 500 = ombygging, 503 = ekstra utstyr (DEFAULT_PRISER); drivstofflinjen (beløp) telles ikke.
+    expect(el('fikenRabattAntallOmbygging').textContent).toBe('1 fakturalinje');
+    expect(el('fikenRabattAntallEkstra').textContent).toBe('1 fakturalinje');
+    expect(el('fikenRabattOmbyggingRad').style.display).not.toBe('none');
+    expect(el('fikenRabattEkstraRad').style.display).not.toBe('none');
+    expect(el('fikenRabattLagreRad').style.display).not.toBe('none'); // alias kjent for kunden (S.fikenKundeAlias)
     await new Promise(r => setTimeout(r, 5));
     expect(edgeKall).toHaveLength(0);
     sandbox.besvarRabattSporsmal('avbryt');
     await p;
   });
 
-  it('(2) en sats fryses på linjene som manglet rabatt (i databasen) før Fiken kalles', async () => {
+  it('(2) hver kategori fryses med sin egen sats på linjene som manglet rabatt (i databasen) før Fiken kalles', async () => {
     const o = nyOrdre();
     const p = sandbox.fakturerViaFiken(o.id);
     await ventTil(() => sporsmalVist(o));
-    el('fikenRabattSats').value = '12,5';
+    el('fikenRabattSatsOmbygging').value = '20';
+    el('fikenRabattSatsEkstra').value = '12,5';
     sandbox.besvarRabattSporsmal('sats');
     await p;
     expect(edgeKall).toHaveLength(1);
     expect(edgeKall[0].fn).toBe('fiken-fakturer');
     expect(edgeKall[0].body.brukRabatt).toBe(true);
     const iDb = Object.fromEntries(edgeKall[0].serverLinjer.map(l => [l.produktnummer, l]));
-    expect(iDb['500'].rabatt).toBe(12.5);
-    expect(iDb['503'].rabatt).toBe(12.5);
+    expect(iDb['500'].rabatt).toBe(20); // ombygging
+    expect(iDb['503'].rabatt).toBe(12.5); // ekstra utstyr - egen sats
     expect(iDb['503'].antall).toBe(2); // resten av linjen er uendret
     expect(iDb['21'].rabatt).toBeUndefined(); // overstyrt beløp røres ikke
     expect(edgeKall[0].serverLinjer).toHaveLength(3); // ingen ny/dobbel linje
-    expect(o.endringer.some(e => /Rabatt 12,5 % satt på 2 fakturalinjer før fakturering/.test(e.txt))).toBe(true);
+    expect(o.endringer.some(e => /Rabatt satt før fakturering.*ombygging 20 % på 1 fakturalinje.*ekstra utstyr 12,5 % på 1 fakturalinje/.test(e.txt))).toBe(true);
+  });
+
+  it('kun ombygging-produkt mangler rabatt: bare ombygging-feltet vises', async () => {
+    const o = nyOrdre({ linjer: [{ id: 'fl_a', produktnummer: '500', antall: 1, pris: 50000, mva: 'high' }] });
+    const p = sandbox.fakturerViaFiken(o.id);
+    await ventTil(() => sporsmalVist(o));
+    expect(el('fikenRabattOmbyggingRad').style.display).not.toBe('none');
+    expect(el('fikenRabattEkstraRad').style.display).toBe('none');
+    el('fikenRabattSatsOmbygging').value = '20';
+    sandbox.besvarRabattSporsmal('sats');
+    await p;
+    expect(edgeKall[0].serverLinjer.find(l => l.produktnummer === '500').rabatt).toBe(20);
+  });
+
+  it('kun ekstra utstyr-produkt mangler rabatt: bare ekstra utstyr-feltet vises', async () => {
+    const o = nyOrdre({ linjer: [{ id: 'fl_b', produktnummer: '503', antall: 1, pris: 1000, mva: 'high' }] });
+    const p = sandbox.fakturerViaFiken(o.id);
+    await ventTil(() => sporsmalVist(o));
+    expect(el('fikenRabattEkstraRad').style.display).not.toBe('none');
+    expect(el('fikenRabattOmbyggingRad').style.display).toBe('none');
+    el('fikenRabattSatsEkstra').value = '10';
+    sandbox.besvarRabattSporsmal('sats');
+    await p;
+    expect(edgeKall[0].serverLinjer.find(l => l.produktnummer === '503').rabatt).toBe(10);
+  });
+
+  it('ordre uten kjent Fiken-alias for kunden: «Lagre som fast rabatt» vises ikke', async () => {
+    S.fikenKundeAlias = []; // ingen alias -> ingen fiken_contact_id å lagre på
+    S.portalKundeRabatt = []; // ingen portal-rad -> 'ingen_avtalt_rabatt' fyres fortsatt via forhandlerKontaktId
+    const o = nyOrdre({ forhandler_kontakt_id: 'k-ukjent-portalforhandler' });
+    const p = sandbox.fakturerViaFiken(o.id);
+    await ventTil(() => sporsmalVist(o));
+    expect(el('fikenRabattLagreRad').style.display).toBe('none');
+    sandbox.besvarRabattSporsmal('avbryt');
+    await p;
+  });
+
+  it('«Lagre som kundens faste rabatt» huket av: skriver satsene til fiken_kunde_rabatt etter vellykket fakturering', async () => {
+    const o = nyOrdre();
+    const p = sandbox.fakturerViaFiken(o.id);
+    await ventTil(() => sporsmalVist(o));
+    el('fikenRabattSatsOmbygging').value = '20';
+    el('fikenRabattSatsEkstra').value = '10';
+    el('fikenRabattLagreFast').checked = true;
+    sandbox.besvarRabattSporsmal('sats');
+    await p;
+    expect(edgeKall).toHaveLength(1); // faktureringen fortsetter uansett - lagringen er best-effort
+    expect(server.fikenKundeRabattUpsert).toHaveLength(1);
+    expect(server.fikenKundeRabattUpsert[0].rad).toEqual({
+      fiken_contact_id: 555, fiken_navn: 'TEST Kunde AS', oppdatert_av: 'TEST - Admin',
+      rabatt_ombygging: 20, rabatt_ekstra_utstyr: 10,
+    });
+    expect(server.fikenKundeRabattUpsert[0].opts).toEqual({ onConflict: 'fiken_contact_id' });
+    expect(toasts.some(t => /lagret som kundens faste rabatt/.test(t))).toBe(true);
+  });
+
+  it('«Lagre som kundens faste rabatt» IKKE huket av: skriver ingenting til fiken_kunde_rabatt', async () => {
+    const o = nyOrdre();
+    const p = sandbox.fakturerViaFiken(o.id);
+    await ventTil(() => sporsmalVist(o));
+    el('fikenRabattSatsOmbygging').value = '20';
+    el('fikenRabattSatsEkstra').value = '10';
+    sandbox.besvarRabattSporsmal('sats');
+    await p;
+    expect(server.fikenKundeRabattUpsert).toHaveLength(0);
+  });
+
+  it('bare én kategori spurt om: «Lagre fast» skriver bare DEN kategorien (den andre står ubesvart)', async () => {
+    const o = nyOrdre({ linjer: [{ id: 'fl_a', produktnummer: '500', antall: 1, pris: 50000, mva: 'high' }] });
+    const p = sandbox.fakturerViaFiken(o.id);
+    await ventTil(() => sporsmalVist(o));
+    el('fikenRabattSatsOmbygging').value = '20';
+    el('fikenRabattLagreFast').checked = true;
+    sandbox.besvarRabattSporsmal('sats');
+    await p;
+    expect(server.fikenKundeRabattUpsert[0].rad).toEqual({
+      fiken_contact_id: 555, fiken_navn: 'TEST Kunde AS', oppdatert_av: 'TEST - Admin', rabatt_ombygging: 20,
+    }); // rabatt_ekstra_utstyr er bevisst IKKE med - den ble aldri spurt om, og skal aldri bli en gjettet 0/null-verdi
+  });
+
+  it('lagreRabattSomFast: rører ikke en rad som finnes fra før (ren forsvarskode)', async () => {
+    S.fikenKundeRabatt = [{ fiken_contact_id: 555, rabatt_ombygging: 20, rabatt_ekstra_utstyr: 10 }];
+    const o = nyOrdre();
+    await sandbox.lagreRabattSomFast(o, { alias: 'TEST Kunde AS', fiken_contact_id: 555 }, { ombygging: 99, ekstra: 99 });
+    expect(server.fikenKundeRabattUpsert).toHaveLength(0);
+    expect(toasts.some(t => /er IKKE endret/.test(t))).toBe(true);
+  });
+
+  it('lagringen av fast rabatt feiler: toast, men faktureringen fortsetter likevel', async () => {
+    app.settDb(lagDb({ fikenKundeRabattFeil: { message: 'TEST-feil' } }));
+    const o = nyOrdre();
+    const p = sandbox.fakturerViaFiken(o.id);
+    await ventTil(() => sporsmalVist(o));
+    el('fikenRabattSatsOmbygging').value = '20';
+    el('fikenRabattSatsEkstra').value = '10';
+    el('fikenRabattLagreFast').checked = true;
+    sandbox.besvarRabattSporsmal('sats');
+    await p;
+    expect(edgeKall).toHaveLength(1);
+    expect(toasts.some(t => /Kunne ikke lagre kundens faste rabatt/.test(t))).toBe(true);
   });
 
   it('(3) «0 %, fortsett» fryser 0 på linjene og sender til Fiken', async () => {
@@ -138,22 +259,29 @@ describe('Fakturering: spør om rabatt når kunden ikke har noen avtalt rabatt',
     expect(iDb['503'].rabatt).toBe(0);
   });
 
-  it('ugyldig sats: feilmelding, spørsmålet står, ingenting sendes; så en gyldig', async () => {
+  it('ugyldig sats (ombygging, validert først): feilmelding, spørsmålet står, ingenting sendes; så en gyldig', async () => {
     const o = nyOrdre();
     const p = sandbox.fakturerViaFiken(o.id);
     await ventTil(() => sporsmalVist(o));
     for (const feil of ['', 'abc', '101', '-5', '20,123']) {
-      el('fikenRabattSats').value = feil;
+      el('fikenRabattSatsOmbygging').value = feil;
       sandbox.besvarRabattSporsmal('sats');
-      expect(el('fikenRabattErr').textContent).toMatch(/mellom 0 og 100/);
+      expect(el('fikenRabattErr').textContent).toMatch(/gyldig ombygging-sats mellom 0 og 100/);
     }
     await new Promise(r => setTimeout(r, 5));
     expect(edgeKall).toHaveLength(0);
     expect(server.rpc.filter(r => r.navn.startsWith('oppdater_ordre_fiken_linje'))).toHaveLength(0);
-    el('fikenRabattSats').value = '20 %';
+    // ekstra utstyr-feltet er fortsatt ugyldig (tomt) her, men er ikke validert ennå siden ombygging feilet først
+    el('fikenRabattSatsOmbygging').value = '20 %';
+    el('fikenRabattSatsEkstra').value = 'abc';
+    sandbox.besvarRabattSporsmal('sats');
+    expect(el('fikenRabattErr').textContent).toMatch(/gyldig ekstra utstyr-sats mellom 0 og 100/);
+    expect(edgeKall).toHaveLength(0);
+    el('fikenRabattSatsEkstra').value = '10';
     sandbox.besvarRabattSporsmal('sats');
     await p;
     expect(edgeKall[0].serverLinjer.find(l => l.produktnummer === '500').rabatt).toBe(20);
+    expect(edgeKall[0].serverLinjer.find(l => l.produktnummer === '503').rabatt).toBe(10);
   });
 
   it('(5) Avbryt: ingenting sendes til Fiken og ingen linje endres', async () => {
@@ -188,13 +316,15 @@ describe('Fakturering: spør om rabatt når kunden ikke har noen avtalt rabatt',
     expect(toasts.some(t => /ingenting er sendt til Fiken/.test(t))).toBe(true);
   });
 
-  it('modulsystem-produkter får ikke satsen (de skal ikke ha forhandlerrabatt)', async () => {
+  it('modulsystem-produkter får ikke satsen (de skal ikke ha forhandlerrabatt), og spørres aldri om', async () => {
     app.settDb(lagDb({ priser: [{ produktnummer: '503', kategori: 'modulsystem' }, { produktnummer: '500', kategori: 'ombygging' }] }));
     const o = nyOrdre();
     const p = sandbox.fakturerViaFiken(o.id);
     await ventTil(() => sporsmalVist(o));
-    expect(el('fikenRabattAntall').textContent).toBe('1 fakturalinje');
-    el('fikenRabattSats').value = '20';
+    expect(el('fikenRabattAntallOmbygging').textContent).toBe('1 fakturalinje');
+    expect(el('fikenRabattOmbyggingRad').style.display).not.toBe('none');
+    expect(el('fikenRabattEkstraRad').style.display).toBe('none'); // 503 er modulsystem, filtrert helt bort
+    el('fikenRabattSatsOmbygging').value = '20';
     sandbox.besvarRabattSporsmal('sats');
     await p;
     const iDb = Object.fromEntries(edgeKall[0].serverLinjer.map(l => [l.produktnummer, l]));

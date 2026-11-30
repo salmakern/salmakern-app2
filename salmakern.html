@@ -1725,13 +1725,22 @@ canvas{border:1px solid #27272a;border-radius:12px;touch-action:none;background:
 <div class="modal" id="fikenRabattSporsmal" onclick="if(event.target===this){event.stopPropagation();besvarRabattSporsmal('avbryt')}">
   <div class="modal-box">
     <div class="h">Ingen avtalt rabatt</div>
-    <div class="muted small" style="margin:8px 0">Kunden «<span id="fikenRabattKunde"></span>» har ingen registrert rabatt (verken i Forhandlerportalen eller i Fiken-rabatt). Skal denne fakturaen ha 0 % rabatt, eller en annen sats?</div>
-    <div class="muted small" style="margin-bottom:8px">Satsen settes på <span id="fikenRabattAntall"></span> som mangler rabatt, og gjelder bare denne ordren. Kundens faste rabatt endres ikke.</div>
-    <label>Rabatt (%)</label>
-    <input id="fikenRabattSats" type="text" inputmode="decimal" placeholder="f.eks. 20" style="width:100%">
+    <div class="muted small" style="margin:8px 0">Kunden «<span id="fikenRabattKunde"></span>» har ingen registrert rabatt (verken i Forhandlerportalen eller i Fiken-rabatt). Skal denne fakturaen ha 0 % rabatt, eller en annen sats? Ombygging og ekstra utstyr kan ha ulik sats, som i Forhandlerportalen.</div>
+    <div class="muted small" style="margin-bottom:8px">Satsen settes bare på det som mangler, og gjelder bare denne ordren (med mindre «Lagre som fast rabatt» under er huket av).</div>
+    <div id="fikenRabattOmbyggingRad">
+      <label>Ombygging-rabatt (%) - <span id="fikenRabattAntallOmbygging"></span></label>
+      <input id="fikenRabattSatsOmbygging" type="text" inputmode="decimal" placeholder="f.eks. 20" style="width:100%">
+    </div>
+    <div id="fikenRabattEkstraRad" style="margin-top:10px">
+      <label>Ekstra utstyr-rabatt (%) - <span id="fikenRabattAntallEkstra"></span></label>
+      <input id="fikenRabattSatsEkstra" type="text" inputmode="decimal" placeholder="f.eks. 10" style="width:100%">
+    </div>
     <div id="fikenRabattErr" class="err-text small" style="margin-top:6px;min-height:18px"></div>
+    <label id="fikenRabattLagreRad" style="display:flex;align-items:center;gap:8px;margin-top:4px">
+      <input type="checkbox" id="fikenRabattLagreFast"> Lagre som kundens faste rabatt i Fiken-rabatt (spør ikke igjen neste gang)
+    </label>
     <div style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap">
-      <button class="btn red" onclick="besvarRabattSporsmal('sats')">Bruk satsen og lag kladd</button>
+      <button class="btn red" onclick="besvarRabattSporsmal('sats')">Bruk satsen(e) og lag kladd</button>
       <button class="btn" onclick="besvarRabattSporsmal('null')">0 %, fortsett</button>
       <button class="btn" onclick="besvarRabattSporsmal('avbryt')">Avbryt</button>
     </div>
