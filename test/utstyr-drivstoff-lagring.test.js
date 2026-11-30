@@ -129,9 +129,9 @@ describe('loadFromSupabase og modell-omdøping bruker de nye lagringene', () => 
     expect(core).toMatch(/if \(malIdFikset\) saveUtstyrMaler\(\);/);
   });
   it('standardsatsene (tom liste ved innlasting) lagres via saveDrivstoffSatser()', () => {
-    expect(core).toMatch(/\{id:'ds_bos'[^\n]*\n\s*\];\n\s*saveDrivstoffSatser\(\);/);
+    expect(core).toMatch(/\{id:'ds_bos'[^\n]*\r?\n\s*\];\r?\n\s*saveDrivstoffSatser\(\);/);
   });
   it('omdøping av modell i Lager lagrer utstyrsmalene via saveUtstyrMaler()', () => {
-    expect(lager).toMatch(/maler\.forEach\(m => \{ m\.biltype = trimmet; \}\);\n\s*saveUtstyrMaler\(\);/);
+    expect(lager).toMatch(/maler\.forEach\(m => \{ m\.biltype = trimmet; \}\);\r?\n\s*saveUtstyrMaler\(\);/);
   });
 });
