@@ -1,8 +1,10 @@
 -- Test av 20261117220000_portal_produkter.sql + 20261117230000_portal_produkter_synk_safeupdate.sql + 20261120100000_portal_produkter_bilde_pris.sql
--- (bilde_url/pris_kr, T12-T15). ALLTID i en transaksjon som rulles tilbake.
---   (echo "begin;"; cat supabase/migrations/20261117220000_portal_produkter.sql supabase/migrations/20261117230000_portal_produkter_synk_safeupdate.sql \
---     supabase/migrations/20261120100000_portal_produkter_bilde_pris.sql; cat supabase/tester/portal_produkter_TEST_body.sql; echo "rollback;") > "$TEMP/t.sql"
+-- (bilde_url/pris_kr, T12-T15) + 20261201100000_portal_produkter_velges_nar_tilbake.sql (velges_nar sammen med bilde_url/pris_kr, T16-T21).
+-- ALLTID i en transaksjon som rulles tilbake. Mot produksjon (tabellen og kolonnene finnes alt) holder det med den nyeste funksjonen:
+--   (echo "begin;"; cat supabase/migrations/20261201100000_portal_produkter_velges_nar_tilbake.sql; cat supabase/tester/portal_produkter_TEST_body.sql; --     echo "rollback;") > "$TEMP/t.sql"
 --   npx supabase db query --linked --project-ref qoqpenbfdxeduylxirwk --yes --file "$TEMP/t.sql"
+-- Mot en tom database: kjør 20261117220000, 20261117230000, 20261118100000 (kolonnen velges_nar), 20261120100000 og 20261201100000 først.
+-- T16-T21 FEILER mot funksjonen fra 20261120100000 (den mistet velges_nar): det er meningen, det er vakten mot den regresjonen.
 create temp table _res (n serial, navn text, ok boolean, info text);
 
 do $test$
@@ -74,6 +76,42 @@ begin
   r := portal_produkter_synk(v);
   insert into _res values (default, 'T15 uten bilde_url/pris_kr-felt (eldre portal) er lov og gir null - avvises IKKE',
     (select bilde_url is null and pris_kr is null from portal_produkter where portal_id = 'v_TEST_1'), r::text);
+
+  -- T16-T21: velges_nar MÅ lagres sammen med bilde_url/pris_kr (20261201100000). 20261120100000 la til bilde_url/pris_kr men glemte
+  -- velges_nar i INSERT, så alle regler ble tomme ved hver henting uten feilmelding (nattens QA 1.12.2026: 0 av 138 rader).
+  r := portal_produkter_synk(jsonb_set(jsonb_set(jsonb_set(jsonb_set(v,
+         '{2,velges_nar}', '["Panorama glasstak", "180 svingbare"]'),
+         '{0,velges_nar}', '["Nytt kjøretøy"]'),
+         '{0,bilde_url}', '"https://img.example/ev9-500.jpg"'), '{0,pris_kr}', '20310'));
+  insert into _res values (default, 'T16 velges_nar lagres nøyaktig (tillegg og variant)',
+    (select velges_nar from portal_produkter where portal_id = 't_TEST_1') = '["Panorama glasstak", "180 svingbare"]'::jsonb
+    and (select velges_nar from portal_produkter where portal_id = 'v_TEST_1') = '["Nytt kjøretøy"]'::jsonb,
+    (select string_agg(portal_id || '=' || velges_nar::text, ' ' order by portal_id) from portal_produkter));
+  insert into _res values (default, 'T17 bilde_url/pris_kr lagres fortsatt i samme kall (ingen regresjon den andre veien)',
+    (select (bilde_url, pris_kr) = ('https://img.example/ev9-500.jpg', 20310) from portal_produkter where portal_id = 'v_TEST_1'),
+    (select bilde_url || ' ' || pris_kr from portal_produkter where portal_id = 'v_TEST_1'));
+  insert into _res values (default, 'T18 rad uten velges_nar i samme kall får tom liste',
+    (select velges_nar from portal_produkter where portal_id = 'v_TEST_2') = '[]'::jsonb, null);
+
+  begin perform portal_produkter_synk(jsonb_set(v, '{2,velges_nar}', '"Panorama glasstak"'));
+    insert into _res values (default, 'T19 velges_nar som tekst (ikke liste) avvises', false, 'ingen feil');
+  exception when others then insert into _res values (default, 'T19 velges_nar som tekst (ikke liste) avvises', sqlerrm = 'UGYLDIG_INPUT', sqlerrm); end;
+
+  begin perform portal_produkter_synk(jsonb_set(v, '{2,velges_nar}', (select jsonb_agg('punkt ' || g) from generate_series(1, 21) g)));
+    insert into _res values (default, 'T20a 21 regler avvises', false, 'ingen feil');
+  exception when others then insert into _res values (default, 'T20a 21 regler avvises', sqlerrm = 'UGYLDIG_INPUT', sqlerrm); end;
+  begin perform portal_produkter_synk(jsonb_set(v, '{2,velges_nar}', jsonb_build_array(repeat('x', 101))));
+    insert into _res values (default, 'T20b regel på 101 tegn avvises', false, 'ingen feil');
+  exception when others then insert into _res values (default, 'T20b regel på 101 tegn avvises', sqlerrm = 'UGYLDIG_INPUT', sqlerrm); end;
+  begin perform portal_produkter_synk(jsonb_set(v, '{2,velges_nar}', '[""]'));
+    insert into _res values (default, 'T20c tom regel avvises', false, 'ingen feil');
+  exception when others then insert into _res values (default, 'T20c tom regel avvises', sqlerrm = 'UGYLDIG_INPUT', sqlerrm); end;
+  begin perform portal_produkter_synk(jsonb_set(v, '{2,velges_nar}', '[5]'));
+    insert into _res values (default, 'T20d regel som ikke er tekst avvises', false, 'ingen feil');
+  exception when others then insert into _res values (default, 'T20d regel som ikke er tekst avvises', sqlerrm = 'UGYLDIG_INPUT', sqlerrm); end;
+
+  insert into _res values (default, 'T21 reglene fra T16 står urørt etter de avviste kallene',
+    (select velges_nar from portal_produkter where portal_id = 't_TEST_1') = '["Panorama glasstak", "180 svingbare"]'::jsonb, null);
 end;
 $test$;
 
