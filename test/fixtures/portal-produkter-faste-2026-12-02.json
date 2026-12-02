@@ -1,0 +1,412 @@
+[
+ {
+  "fiken_nummer": "200",
+  "type": "variant",
+  "modell_slug": "land-rover-discovery-5",
+  "navn": "Standard ombygging",
+  "app_rolle": "ombygging",
+  "velges_nar": []
+ },
+ {
+  "fiken_nummer": "201",
+  "type": "tillegg",
+  "modell_slug": "land-rover-discovery-5",
+  "navn": "Tillegg for 7-seter",
+  "app_rolle": null,
+  "velges_nar": [
+   "5- seter bak"
+  ]
+ },
+ {
+  "fiken_nummer": "202",
+  "type": "tillegg",
+  "modell_slug": "land-rover-discovery-5",
+  "navn": "Tillegg for 4-soners klima",
+  "app_rolle": null,
+  "velges_nar": [
+   "Klima i taket"
+  ]
+ },
+ {
+  "fiken_nummer": "204",
+  "type": "tillegg",
+  "modell_slug": "land-rover-discovery-5",
+  "navn": "Tillegg for Adaptive Dynamics",
+  "app_rolle": null,
+  "velges_nar": [
+   "AD"
+  ]
+ },
+ {
+  "fiken_nummer": "205",
+  "type": "tillegg",
+  "modell_slug": "land-rover-discovery-5",
+  "navn": "Demontering reservehjul",
+  "app_rolle": null,
+  "velges_nar": [
+   "Reservehjul"
+  ]
+ },
+ {
+  "fiken_nummer": "229",
+  "type": "variant",
+  "modell_slug": "land-rover-discovery-5",
+  "navn": "Ombygging til personbil",
+  "app_rolle": "personbil",
+  "velges_nar": []
+ },
+ {
+  "fiken_nummer": "300",
+  "type": "variant",
+  "modell_slug": "mercedes-g",
+  "navn": "Standard ombygging",
+  "app_rolle": "ombygging",
+  "velges_nar": []
+ },
+ {
+  "fiken_nummer": "302",
+  "type": "tillegg",
+  "modell_slug": "mercedes-g",
+  "navn": "Airbag 2. seterad",
+  "app_rolle": null,
+  "velges_nar": [
+   "Airbag 2. seterad"
+  ]
+ },
+ {
+  "fiken_nummer": "306",
+  "type": "tillegg",
+  "modell_slug": "mercedes-g",
+  "navn": "Takluke",
+  "app_rolle": null,
+  "velges_nar": [
+   "Takluke"
+  ]
+ },
+ {
+  "fiken_nummer": "308",
+  "type": "tillegg",
+  "modell_slug": "mercedes-g",
+  "navn": "DVD i nakkeputer",
+  "app_rolle": null,
+  "velges_nar": [
+   "DVD - skjermer"
+  ]
+ },
+ {
+  "fiken_nummer": "309",
+  "type": "tillegg",
+  "modell_slug": "mercedes-g",
+  "navn": "Taktrekk i skinn",
+  "app_rolle": null,
+  "velges_nar": [
+   "Taktrekk i skinn"
+  ]
+ },
+ {
+  "fiken_nummer": "318",
+  "type": "variant",
+  "modell_slug": "mercedes-g",
+  "navn": "Ombygging til personbil",
+  "app_rolle": "personbil",
+  "velges_nar": []
+ },
+ {
+  "fiken_nummer": "400",
+  "type": "variant",
+  "modell_slug": "mercedes-gls",
+  "navn": "Standard ombygging",
+  "app_rolle": "ombygging",
+  "velges_nar": []
+ },
+ {
+  "fiken_nummer": "401",
+  "type": "tillegg",
+  "modell_slug": "mercedes-gls",
+  "navn": "Klima i taket",
+  "app_rolle": null,
+  "velges_nar": [
+   "Klima i taket"
+  ]
+ },
+ {
+  "fiken_nummer": "402",
+  "type": "tillegg",
+  "modell_slug": "mercedes-gls",
+  "navn": "Airbag 2. seterad",
+  "app_rolle": null,
+  "velges_nar": [
+   "Airbag"
+  ]
+ },
+ {
+  "fiken_nummer": "403",
+  "type": "tillegg",
+  "modell_slug": "mercedes-gls",
+  "navn": "Koppholder i midtkonsol",
+  "app_rolle": null,
+  "velges_nar": [
+   "Koppholder i midt konsoll"
+  ]
+ },
+ {
+  "fiken_nummer": "404",
+  "type": "tillegg",
+  "modell_slug": "mercedes-gls",
+  "navn": "Subwoofer bak",
+  "app_rolle": null,
+  "velges_nar": [
+   "Subwoofer"
+  ]
+ },
+ {
+  "fiken_nummer": "405",
+  "type": "tillegg",
+  "modell_slug": "mercedes-gls",
+  "navn": "DVD i nakkeputene",
+  "app_rolle": null,
+  "velges_nar": [
+   "DVD-Skjermer"
+  ]
+ },
+ {
+  "fiken_nummer": "417",
+  "type": "variant",
+  "modell_slug": "mercedes-gls",
+  "navn": "Ombygging til personbil",
+  "app_rolle": "personbil",
+  "velges_nar": []
+ },
+ {
+  "fiken_nummer": "500",
+  "type": "variant",
+  "modell_slug": "kia-ev9",
+  "navn": "Standard ombygging",
+  "app_rolle": "ombygging",
+  "velges_nar": []
+ },
+ {
+  "fiken_nummer": "501",
+  "type": "tillegg",
+  "modell_slug": "kia-ev9",
+  "navn": "Takluke",
+  "app_rolle": null,
+  "velges_nar": [
+   "Panorama glasstak"
+  ]
+ },
+ {
+  "fiken_nummer": "502",
+  "type": "tillegg",
+  "modell_slug": "kia-ev9",
+  "navn": "Tillegg for 180 graders stoler",
+  "app_rolle": null,
+  "velges_nar": [
+   "4-seter bak 180",
+   "180 svingbare",
+   "Tillegg for 180 graders stoler"
+  ]
+ },
+ {
+  "fiken_nummer": "521",
+  "type": "tillegg",
+  "modell_slug": "mercedes-vklasse",
+  "navn": "Hengerfeste",
+  "app_rolle": null,
+  "velges_nar": []
+ },
+ {
+  "fiken_nummer": "521",
+  "type": "tillegg",
+  "modell_slug": "kgm-rexton",
+  "navn": "Hengerfeste",
+  "app_rolle": null,
+  "velges_nar": []
+ },
+ {
+  "fiken_nummer": "521",
+  "type": "tillegg",
+  "modell_slug": "vw-id-buzz-kort",
+  "navn": "Hengerfeste",
+  "app_rolle": null,
+  "velges_nar": []
+ },
+ {
+  "fiken_nummer": "521",
+  "type": "tillegg",
+  "modell_slug": "kia-ev9",
+  "navn": "Hengerfeste",
+  "app_rolle": null,
+  "velges_nar": []
+ },
+ {
+  "fiken_nummer": "521",
+  "type": "tillegg",
+  "modell_slug": "land-rover-defender-110",
+  "navn": "Hengerfeste",
+  "app_rolle": null,
+  "velges_nar": []
+ },
+ {
+  "fiken_nummer": "521",
+  "type": "tillegg",
+  "modell_slug": "toyota-lc-250",
+  "navn": "Hengerfeste",
+  "app_rolle": null,
+  "velges_nar": []
+ },
+ {
+  "fiken_nummer": "521",
+  "type": "tillegg",
+  "modell_slug": "land-rover-discovery-5",
+  "navn": "Hengerfeste",
+  "app_rolle": null,
+  "velges_nar": []
+ },
+ {
+  "fiken_nummer": "521",
+  "type": "tillegg",
+  "modell_slug": "toyota-lc-150",
+  "navn": "Hengerfeste",
+  "app_rolle": null,
+  "velges_nar": []
+ },
+ {
+  "fiken_nummer": "521",
+  "type": "tillegg",
+  "modell_slug": "mercedes-eqv",
+  "navn": "Hengerfeste",
+  "app_rolle": null,
+  "velges_nar": []
+ },
+ {
+  "fiken_nummer": "521",
+  "type": "tillegg",
+  "modell_slug": "mercedes-g",
+  "navn": "Hengerfeste",
+  "app_rolle": null,
+  "velges_nar": []
+ },
+ {
+  "fiken_nummer": "521",
+  "type": "tillegg",
+  "modell_slug": "mercedes-gls",
+  "navn": "Hengerfeste",
+  "app_rolle": null,
+  "velges_nar": []
+ },
+ {
+  "fiken_nummer": "521",
+  "type": "tillegg",
+  "modell_slug": "mercedes-vito",
+  "navn": "Hengerfeste",
+  "app_rolle": null,
+  "velges_nar": []
+ },
+ {
+  "fiken_nummer": "524",
+  "type": "variant",
+  "modell_slug": "kia-ev9",
+  "navn": "Ombygging til personbil",
+  "app_rolle": "personbil",
+  "velges_nar": []
+ },
+ {
+  "fiken_nummer": "1400",
+  "type": "variant",
+  "modell_slug": "land-rover-defender-110",
+  "navn": "Standard ombygging",
+  "app_rolle": "ombygging",
+  "velges_nar": []
+ },
+ {
+  "fiken_nummer": "1415",
+  "type": "variant",
+  "modell_slug": "land-rover-defender-110",
+  "navn": "Ombygging til personbil",
+  "app_rolle": "personbil",
+  "velges_nar": []
+ },
+ {
+  "fiken_nummer": "1500",
+  "type": "variant",
+  "modell_slug": "mercedes-vito",
+  "navn": "Standard ombygging Vito/eVito",
+  "app_rolle": "ombygging",
+  "velges_nar": []
+ },
+ {
+  "fiken_nummer": "1600",
+  "type": "variant",
+  "modell_slug": "mercedes-eqv",
+  "navn": "Standard ombygging",
+  "app_rolle": "ombygging",
+  "velges_nar": []
+ },
+ {
+  "fiken_nummer": "1700",
+  "type": "variant",
+  "modell_slug": "mercedes-vklasse",
+  "navn": "Standard ombygging",
+  "app_rolle": "ombygging",
+  "velges_nar": []
+ },
+ {
+  "fiken_nummer": "1800",
+  "type": "variant",
+  "modell_slug": "vw-id-buzz-kort",
+  "navn": "Standard ombygging",
+  "app_rolle": "ombygging",
+  "velges_nar": []
+ },
+ {
+  "fiken_nummer": "1801",
+  "type": "tillegg",
+  "modell_slug": "vw-id-buzz-kort",
+  "navn": "Tillegg for lang modell",
+  "app_rolle": null,
+  "velges_nar": [
+   "Lang Modell"
+  ]
+ },
+ {
+  "fiken_nummer": "1812",
+  "type": "variant",
+  "modell_slug": "vw-id-buzz-kort",
+  "navn": "Ombygging til personbil",
+  "app_rolle": "personbil",
+  "velges_nar": []
+ },
+ {
+  "fiken_nummer": "2400",
+  "type": "variant",
+  "modell_slug": "kgm-rexton",
+  "navn": "Standard ombygging",
+  "app_rolle": "ombygging",
+  "velges_nar": []
+ },
+ {
+  "fiken_nummer": "2401",
+  "type": "variant",
+  "modell_slug": "kgm-rexton",
+  "navn": "Standard ombygging – Lafinto",
+  "app_rolle": "lafinto",
+  "velges_nar": []
+ },
+ {
+  "fiken_nummer": "2500",
+  "type": "variant",
+  "modell_slug": "toyota-lc-250",
+  "navn": "Standard ombygging",
+  "app_rolle": "ombygging",
+  "velges_nar": []
+ },
+ {
+  "fiken_nummer": "2900",
+  "type": "variant",
+  "modell_slug": "toyota-lc-150",
+  "navn": "Standard ombygging",
+  "app_rolle": "ombygging",
+  "velges_nar": []
+ }
+]

@@ -1063,6 +1063,13 @@ Dodge Durango (2000) mangler i portalen og bruker reserven.
   til et nummer; portalen kjenner ikke de tekstene, og avkrysningen erstattes i trinn 3), `FASTE_NUMRE` i `fiken-nummer-brukt` (varsler
   portalen om numre APPEN bruker; portalens egne numre der ville fått varselet til å slå ut på alt), og `fiken_priser.kategori` (styrer
   rabattsatsen; å bytte til portalens prisgruppe kan endre rabatten på eksisterende linjer, Henriks beslutning).
+- **`FASTE_NUMRE` i `fiken-nummer-brukt` er erstattet (2026-12-02, s09-026/s04-003, gren `henger/s09-026-faste-numre-fra-portal`, IKKE
+  utrullet)**: de faste numrene leses nå fra `portal_produkter`, men BARE radene appen faktisk leser numre fra: varianter med `app_rolle` og
+  produkter med `velges_nar` (vanlige tillegg teller ikke, så varselet slår ikke ut på alt i portalen). Reserven i
+  `supabase/functions/fiken-nummer-brukt/logikk.ts` er 21 (drivstoff), 521 (hengerfeste: i portalen, men uten rolle/«velges når»; appen har
+  det hardkodet) og 2000 (Durango, ikke i portalen). Kontrollert lesende 2.12: de 35 andre gamle numrene har nøyaktig en motpart med rolle
+  eller «velges når», og ingen andre har det. Mangler portalen alle roller eller all «velges når» (som 20.11-1.12), svarer funksjonen 502
+  i stedet for et stille «ikke i bruk». Vakt: `test/fiken-nummer-brukt.test.js` (fikstur fra den ekte tabellen 2.12).
 
 ## Én produktliste, trinn 3: «Skal på bilen» (2026-11-17, UTRULLET og SLÅTT PÅ for nye ordrer samme dag, Henriks ja)
 
