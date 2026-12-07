@@ -7,7 +7,7 @@ import { loadScript } from './helpers/load-script.js';
 const {
   beregnNettoMinutter, beregnManuellMinutter, beregnOvertid, erHelg,
   genererEgenmeldingDager, egenmeldingEpisoderSisteAar, egenmeldingerAaAvbryte,
-  egenmeldingKvalifisert
+  egenmeldingKvalifisert, finnEllerLagEgenmeldingPeriodeId
 } = loadScript('timer.js');
 
 describe('beregnNettoMinutter (pauseregel for automatisk klokke)', () => {
@@ -144,6 +144,96 @@ describe('egenmeldingEpisoderSisteAar', () => {
   it('ignorerer rader uten egenmeldingPeriodeId (f.eks. gamle rader fra før denne kolonnen fantes)', () => {
     const timer = [{ ansattId:1, type:'egenmelding', dato:'2026-01-05' }];
     expect(egenmeldingEpisoderSisteAar(timer, 1, '2026-06-15')).toBe(0);
+  });
+
+  // NAVs 16-dagersregel (lagt til 2026-12-07, Henriks ja): blir den ansatte arbeidsufør igjen
+  // INNEN 16 kalenderdager etter å ha vært fullt arbeidsfør (siste dag i forrige episode), er
+  // det SAMME sykefraværstilfelle - teller som ÉN anledning, ikke to.
+  describe('16-dagersregelen (episoder tett på hverandre slås sammen til én anledning)', () => {
+    it('to episoder med nøyaktig 16 dager mellom siste og neste sykedag slås sammen til 1', () => {
+      // ep1 slutter 2026-01-07, ep2 starter 2026-01-23 => 16 dager mellom
+      const timer = [
+        ...lagEgenmeldingDager(1, ['2026-01-05','2026-01-06','2026-01-07'], 'ep1'),
+        ...lagEgenmeldingDager(1, ['2026-01-23','2026-01-24','2026-01-25'], 'ep2'),
+      ];
+      expect(egenmeldingEpisoderSisteAar(timer, 1, '2026-06-15')).toBe(1);
+    });
+    it('17 dager mellom siste og neste sykedag telles som 2 separate anledninger', () => {
+      // ep1 slutter 2026-01-07, ep2 starter 2026-01-24 => 17 dager mellom
+      const timer = [
+        ...lagEgenmeldingDager(1, ['2026-01-05','2026-01-06','2026-01-07'], 'ep1'),
+        ...lagEgenmeldingDager(1, ['2026-01-24','2026-01-25','2026-01-26'], 'ep2'),
+      ];
+      expect(egenmeldingEpisoderSisteAar(timer, 1, '2026-06-15')).toBe(2);
+    });
+    it('en kjede av tre episoder, hver innenfor 16 dager av forrige, slås sammen til 1', () => {
+      const timer = [
+        ...lagEgenmeldingDager(1, ['2026-01-05','2026-01-06','2026-01-07'], 'ep1'),
+        ...lagEgenmeldingDager(1, ['2026-01-20','2026-01-21'], 'ep2'), // 13 dager etter ep1
+        ...lagEgenmeldingDager(1, ['2026-02-05'], 'ep3'), // 15 dager etter ep2
+      ];
+      expect(egenmeldingEpisoderSisteAar(timer, 1, '2026-06-15')).toBe(1);
+    });
+    it('et sammenslått tilfelle telles med hvis NOEN av dagene faller i 12-månedersvinduet, selv om starten av tilfellet er utenfor', () => {
+      // Vinduet for '2026-06-15' begynner 2025-06-16. ep1 (2025-06-10) ligger ALENE utenfor
+      // vinduet, men slås sammen med ep2 (2025-06-20, 10 dager senere) til ett tilfelle som
+      // strekker seg inn i vinduet - og telles da med som 1, ikke 0.
+      const timer = [
+        lagTimer(1, 'egenmelding', '2025-06-10', 'ep1'),
+        lagTimer(1, 'egenmelding', '2025-06-20', 'ep2'),
+      ];
+      expect(egenmeldingEpisoderSisteAar(timer, 1, '2026-06-15')).toBe(1);
+      // Uten sammenslåingen (ep1 helt alene) er den for gammel og teller ikke.
+      expect(egenmeldingEpisoderSisteAar([lagTimer(1, 'egenmelding', '2025-06-10', 'ep1')], 1, '2026-06-15')).toBe(0);
+    });
+    it('en annen ansatts tette episoder slås ikke sammen med denne ansattens', () => {
+      const timer = [
+        ...lagEgenmeldingDager(1, ['2026-01-05','2026-01-06','2026-01-07'], 'ep1'),
+        ...lagEgenmeldingDager(2, ['2026-01-10','2026-01-11','2026-01-12'], 'ep2'), // ansatt 2, ville slått seg sammen med ep1 hvis samme ansatt
+      ];
+      expect(egenmeldingEpisoderSisteAar(timer, 1, '2026-06-15')).toBe(1);
+      expect(egenmeldingEpisoderSisteAar(timer, 2, '2026-06-15')).toBe(1);
+    });
+  });
+});
+
+function lagEgenmeldingDager(ansattId, datoer, periodeId) {
+  return datoer.map(d => ({ ansattId, type: 'egenmelding', dato: d, egenmeldingPeriodeId: periodeId }));
+}
+
+// Gir en NY egenmeldingsrad lagt inn manuelt av admin (ansatte-utstyr.js, adminLagreTimer())
+// samme periode-id som en eksisterende rad på nabodagen, slik at flere enkeltrader for samme
+// sykefravær telles som ÉN anledning i stedet for flere - se CLAUDE.md "Egenmelding: periode-id
+// på manuelle rader og 16-dagersregelen". Lagt til 2026-12-07 etter at det ble funnet at
+// adminLagreTimer() aldri satte noen periode-id i det hele tatt (4-gangersgrensen talte 0 for
+// enhver manuelt lagt inn egenmelding i produksjon).
+describe('finnEllerLagEgenmeldingPeriodeId', () => {
+  it('lager en ny periode-id når det ikke finnes noen nabodag', () => {
+    const id = finnEllerLagEgenmeldingPeriodeId([], 1, '2026-06-15');
+    expect(id).toMatch(/^ep\d+_[a-z0-9]+$/);
+  });
+  it('gjenbruker periode-id fra dagen FØR (samme ansatt)', () => {
+    const timer = [{ ansattId:1, type:'egenmelding', dato:'2026-06-14', egenmeldingPeriodeId:'ep_eksisterende' }];
+    expect(finnEllerLagEgenmeldingPeriodeId(timer, 1, '2026-06-15')).toBe('ep_eksisterende');
+  });
+  it('gjenbruker periode-id fra dagen ETTER (samme ansatt)', () => {
+    const timer = [{ ansattId:1, type:'egenmelding', dato:'2026-06-16', egenmeldingPeriodeId:'ep_eksisterende' }];
+    expect(finnEllerLagEgenmeldingPeriodeId(timer, 1, '2026-06-15')).toBe('ep_eksisterende');
+  });
+  it('lager ny periode-id for en ANNEN ansatts nabodag-rad (rører ikke andres episoder)', () => {
+    const timer = [{ ansattId:2, type:'egenmelding', dato:'2026-06-14', egenmeldingPeriodeId:'ep_annen_ansatt' }];
+    const id = finnEllerLagEgenmeldingPeriodeId(timer, 1, '2026-06-15');
+    expect(id).not.toBe('ep_annen_ansatt');
+  });
+  it('lager ny periode-id når nabodagen finnes men mangler egen periode-id (ikke noe å gjenbruke)', () => {
+    const timer = [{ ansattId:1, type:'egenmelding', dato:'2026-06-14', egenmeldingPeriodeId:null }];
+    const id = finnEllerLagEgenmeldingPeriodeId(timer, 1, '2026-06-15');
+    expect(id).toMatch(/^ep\d+_[a-z0-9]+$/);
+  });
+  it('rører ikke rader to dager unna (kun nabodag, ikke en større avstand)', () => {
+    const timer = [{ ansattId:1, type:'egenmelding', dato:'2026-06-13', egenmeldingPeriodeId:'ep_for_langt_unna' }];
+    const id = finnEllerLagEgenmeldingPeriodeId(timer, 1, '2026-06-15');
+    expect(id).not.toBe('ep_for_langt_unna');
   });
 });
 

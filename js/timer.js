@@ -681,13 +681,68 @@ function genererEgenmeldingDager(fraDatoStr, antallDager=3) {
   return dager;
 }
 
-// Teller ANTALL EGENMELDINGS-EPISODER (ikke antall dager) en ansatt har brukt de siste
-// RULLERENDE 12 månedene (ikke kalenderår - rettet 2026-10-08 etter samme presisering fra
-// Henrik: "maks 4 ganger i løpet av 12 måneder", ikke "4 ganger per kalenderår"), via
-// egenmelding_periode_id som knytter de 3 dagene i én egenmelding sammen. Brukes til å
-// avgjøre om en NY egenmelding er den 5. (eller senere) siste 12 måneder, og dermed skal
-// registreres som ubetalt (se lagreTimer()). tilDatoStr er datoen den NYE egenmeldingen
-// registreres (normalt i dag) - vinduet regnes 12 måneder bakover FRA DEN datoen.
+// Grupperer en ansatts egenmeldingsrader (via egenmelding_periode_id) til EPISODER med start- og
+// sluttdato - en periode-id kan ha flere rader (de 2-3 sammenhengende dagene); dette slår dem
+// sammen til ÉN {start,slutt}. Rader uten periode-id telles ikke (se finnEllerLagEgenmeldingPeriodeId
+// lenger ned, og CLAUDE.md "Egenmelding: periode-id på manuelle rader og 16-dagersregelen" for
+// hvorfor gamle rader kan mangle den, og backfillen som retter dem).
+/**
+ * @param {Array<{ansattId:number,type:string,egenmeldingPeriodeId?:string,dato:string}>} timerListe
+ * @param {number} ansattId
+ * @returns {{start:Date, slutt:Date}[]} sortert stigende på start
+ */
+function egenmeldingEpisoderMedDatoer(timerListe, ansattId) {
+  const perPeriode = new Map();
+  (timerListe||[]).forEach(t=>{
+    if (t.ansattId===ansattId && t.type==='egenmelding' && t.egenmeldingPeriodeId && t.dato) {
+      const d = new Date(t.dato);
+      if (isNaN(d.getTime())) return;
+      const eksisterende = perPeriode.get(t.egenmeldingPeriodeId);
+      if (!eksisterende) perPeriode.set(t.egenmeldingPeriodeId, {start:d, slutt:d});
+      else {
+        if (d < eksisterende.start) eksisterende.start = d;
+        if (d > eksisterende.slutt) eksisterende.slutt = d;
+      }
+    }
+  });
+  return [...perPeriode.values()].sort((a,b)=>a.start-b.start);
+}
+
+// NAVs 16-dagersregel for egenmelding: blir en ansatt arbeidsufør igjen INNEN 16 kalenderdager
+// etter å ha vært fullt arbeidsfør (dvs. etter siste dag i forrige egenmeldingsperiode), regnes
+// det som SAMME sykefraværstilfelle - ikke en ny "anledning" mot 4-gangersgrensen. Slår derfor
+// sammen episoder (egenmeldingEpisoderMedDatoer) der antall kalenderdager fra forrige episodes
+// siste dag til neste episodes første dag er 16 eller færre, til ÉN sammenhengende anledning.
+// Bygget 2026-12-07 etter Henriks ja - ingen slik sammenslåing fantes før (se CLAUDE.md).
+const EGENMELDING_SAMME_TILFELLE_DAGER = 16;
+/**
+ * @param {{start:Date, slutt:Date}[]} episoder sortert stigende på start
+ * @returns {{start:Date, slutt:Date}[]}
+ */
+function slaaSammenEgenmeldingTilfeller(episoder) {
+  const tilfeller = [];
+  for (const ep of episoder) {
+    const forrige = tilfeller[tilfeller.length-1];
+    if (forrige) {
+      const dagerMellom = Math.round((ep.start - forrige.slutt) / 86400000);
+      if (dagerMellom <= EGENMELDING_SAMME_TILFELLE_DAGER) {
+        if (ep.slutt > forrige.slutt) forrige.slutt = ep.slutt;
+        continue;
+      }
+    }
+    tilfeller.push({start: ep.start, slutt: ep.slutt});
+  }
+  return tilfeller;
+}
+
+// Teller ANTALL EGENMELDINGS-ANLEDNINGER (etter 16-dagersregelen over - IKKE bare antall
+// periode-id-er, og slett ikke antall dager) en ansatt har brukt de siste RULLERENDE 12 månedene
+// (ikke kalenderår - rettet 2026-10-08 etter Henriks presisering: "maks 4 ganger i løpet av 12
+// måneder", ikke "4 ganger per kalenderår"). Brukes til å avgjøre om en NY egenmelding er den 5.
+// (eller senere) siste 12 måneder, og dermed skal registreres som ubetalt (se lagreTimer()).
+// tilDatoStr er datoen den NYE egenmeldingen registreres (normalt i dag) - vinduet regnes 12
+// måneder bakover FRA DEN datoen. Et sammenslått tilfelle telles med hvis NOEN av dagene dets
+// faller i vinduet (overlapp, ikke bare start- eller sluttdatoen).
 /**
  * @param {Array<{ansattId:number,type:string,egenmeldingPeriodeId?:string,dato:string}>} timerListe
  * @param {number} ansattId
@@ -699,14 +754,9 @@ function egenmeldingEpisoderSisteAar(timerListe, ansattId, tilDatoStr) {
   const fraDato = new Date(tilDato);
   fraDato.setFullYear(fraDato.getFullYear()-1);
   fraDato.setDate(fraDato.getDate()+1); // inkluderende 12-måneders vindu
-  const ider = new Set();
-  (timerListe||[]).forEach(t=>{
-    if (t.ansattId===ansattId && t.type==='egenmelding' && t.egenmeldingPeriodeId && t.dato) {
-      const d = new Date(t.dato);
-      if (d>=fraDato && d<=tilDato) ider.add(t.egenmeldingPeriodeId);
-    }
-  });
-  return ider.size;
+  const episoder = egenmeldingEpisoderMedDatoer(timerListe, ansattId);
+  const tilfeller = slaaSammenEgenmeldingTilfeller(episoder);
+  return tilfeller.filter(t => t.slutt>=fraDato && t.start<=tilDato).length;
 }
 
 // Finner egenmeldingsrader som skal kuttes bort fordi den ansatte starter en vanlig
@@ -721,6 +771,34 @@ function egenmeldingEpisoderSisteAar(timerListe, ansattId, tilDatoStr) {
  */
 function egenmeldingerAaAvbryte(timerListe, ansattId, fraDatoStr) {
   return (timerListe||[]).filter(t=>t.ansattId===ansattId && t.type==='egenmelding' && t.dato>=fraDatoStr);
+}
+
+// Gir periode-id til en ny/endret EGENMELDINGS-rad lagt inn MANUELT av admin
+// (adminLagreTimer() i ansatte-utstyr.js, under Ansatte -> "Ny/Rediger registrering"). Det
+// skjemaet lagrer ÉN dag om gangen (ikke de 2-3 sammenhengende kalenderdagene lagreTimer()
+// genererer automatisk når den ansatte selv trykker "Start egenmelding"), og admin kan derfor
+// legge inn flere dager i samme egenmelding som flere enkeltrader. Uten en DELT periode-id ville
+// hver slik rad blitt telt som en EGEN anledning av egenmeldingEpisoderSisteAar (funksjonen
+// krever egenmeldingPeriodeId for å telle raden i det hele tatt) - reelt samme sykefravær, men
+// talt flere ganger. Finner derfor en eksisterende egenmeldingsrad på nabodagen (dagen før eller
+// etter) for SAMME ansatt og gjenbruker dens periode-id; finnes ingen nabo, lages en ny.
+// Oppdaget 2026-12-07: adminLagreTimer() satte FØR denne rettelsen ALDRI noen periode-id i det
+// hele tatt, så 4-gangersgrensen talte 0 for enhver manuelt innlagt egenmelding - se CLAUDE.md.
+/**
+ * @param {Array<{ansattId:number,type:string,egenmeldingPeriodeId?:string,dato:string}>} timerListe
+ * @param {number} ansattId
+ * @param {string} datoStr "ÅÅÅÅ-MM-DD"
+ * @returns {string}
+ */
+function finnEllerLagEgenmeldingPeriodeId(timerListe, ansattId, datoStr) {
+  const dag = new Date(datoStr);
+  const forrigeDag = new Date(dag); forrigeDag.setDate(forrigeDag.getDate()-1);
+  const nesteDag = new Date(dag); nesteDag.setDate(nesteDag.getDate()+1);
+  const forrigeStr = forrigeDag.toISOString().split('T')[0];
+  const nesteStr = nesteDag.toISOString().split('T')[0];
+  const nabo = (timerListe||[]).find(t=>t.ansattId===ansattId && t.type==='egenmelding' && t.egenmeldingPeriodeId
+    && (t.dato===forrigeStr || t.dato===nesteStr));
+  return nabo ? nabo.egenmeldingPeriodeId : nyTimerId('ep');
 }
 
 /**

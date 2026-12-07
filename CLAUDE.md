@@ -407,6 +407,48 @@ som sjekker sitt eget navn mot listen (`fiken-fakturer`, `send-frakt-epost`, `ve
   tilbaketrukket beskyttelse, ikke bare en endring. Vakt: punkt 19b i booking-QA-en (teksten der nevner alltid
   nåværende forventet hash og hvilke funksjoner den dekker).
 
+## Egenmelding: periode-id på manuelle rader og 16-dagersregelen (2026-12-07, Henriks «1. ja 2. ja»)
+
+Henrik meldte at egenmeldingskvoten («X av 4 siste 12 måneder») virket feil. Undersøkt direkte mot
+produksjonsdatabasen: **4-gangersgrensen talte 0 for ALLE ansatte, uansett faktisk bruk.**
+
+- **Rotårsak:** `egenmeldingEpisoderSisteAar()` (js/timer.js) krever at raden har en
+  `egenmeldingPeriodeId` for å telle den med. Den settes automatisk når den ansatte selv trykker
+  «Start egenmelding» (`lagreTimer()`), men **`adminLagreTimer()`** (js/ansatte-utstyr.js, admin
+  under Ansatte → «Ny/Rediger registrering») **satte den aldri** - og samtlige egenmeldingsrader i
+  produksjonsdatabasen (alle hos noen få ansatte, fordelt på flere separate anledninger) var lagt
+  inn nettopp den veien. Reell konsekvens: ingen ansatt har noensinne blitt automatisk merket
+  ubetalt uansett hvor mange ganger egenmelding faktisk er brukt.
+- **Rettet (periode-id):** `adminLagreTimer()` kaller nå `finnEllerLagEgenmeldingPeriodeId()` (ny
+  hjelpefunksjon i timer.js) når en rad lagres/endres med type `egenmelding` og mangler id fra før.
+  Admin-skjemaet lagrer ÉN dag om gangen (ikke automatisk 2-3 sammenhengende dager som
+  selvbetjeningen), så funksjonen finner en eksisterende egenmeldingsrad på NABODAGEN (dagen før
+  eller etter) for samme ansatt og gjenbruker dens periode-id; finnes ingen nabo, lages en ny
+  (`nyTimerId('ep')`). Rører aldri en rad som alt har periode-id.
+- **Rettet (16-dagersregelen, Henriks «2. ja»):** NAVs regel for egenmelding - blir noen
+  arbeidsufør igjen INNEN 16 kalenderdager etter å ha vært fullt arbeidsfør, er det SAMME
+  sykefraværstilfelle, ikke en ny «anledning» mot 4-gangersgrensen - fantes ikke i koden før nå.
+  `egenmeldingEpisoderSisteAar()` bygger nå episoder (`egenmeldingEpisoderMedDatoer()`, én
+  `{start,slutt}` per periode-id) og slår sammen dem som ligger ≤16 kalenderdager fra hverandre
+  (`slaaSammenEgenmeldingTilfeller()`, kan kjede flere episoder sammen) FØR den teller antallet
+  innenfor det rullerende 12-måneders-vinduet. Et sammenslått tilfelle telles med hvis NOEN av
+  dagene dets overlapper vinduet, selv om starten av tilfellet er eldre. `EGENMELDING_SAMME_TILFELLE_DAGER = 16`
+  er regnet som antall kalenderdager fra forrige episodes SISTE sykedag til neste episodes
+  FØRSTE sykedag (dagene imellom er dagene vedkommende var frisk); nøyaktig 16 dager slås sammen,
+  17 gjør det ikke - et eget tolkningsvalg der den nøyaktige av/på-grensen i loven ikke er
+  dobbeltsjekket med en jurist, bare hentet fra NAVs vanlige rundskriv-formulering.
+- **Backfill av de 7 eksisterende, utaggede radene i produksjon er KJØRT 7.12** (Henriks ja):
+  gruppert på sammenhengende kalenderdager per ansatt, samme prinsipp som
+  `finnEllerLagEgenmeldingPeriodeId` (to rader som lå rett etter hverandre for samme ansatt fikk
+  samme periode-id, de øvrige fikk hver sin egen). Bekreftet etterpå: 0 egenmeldingsrader uten
+  `egenmelding_periode_id` i produksjon. Skriptet er ikke lagret som migrasjon (ren datafiks på
+  historiske rader, ingen skjemaendring).
+- **Testet:** 54 nye/endrede tester i `test/timer.test.js` (grensetilfellene 16 vs. 17 dager,
+  kjede av tre episoder, delvis overlapp med 12-måneders-vinduet, periode-id-gjenbruk på nabodag
+  i begge retninger, ingen smitte mellom ansatte), full suite 2418/2418 grønn, `check`/`lint` rene.
+  `sw.js` CACHE v126. **Ikke testet i en innlogget nettleser** (admin-skjemaets egenmeldingsrad er
+  ikke lagt inn på nytt live) - bare backfillen (se over) er kjørt direkte mot produksjonen.
+
 ## Timesats og frosset effektiv ordretid (2026-11-12, s09-020)
 
 Henrik («ja legg det til», 2026-11-04): «Bil-effektivitet»-badgen (ordredetaljen, admin-only) skal fryses når bilen er Hentet, og brukt tid skal kunne vises som en kostnad.

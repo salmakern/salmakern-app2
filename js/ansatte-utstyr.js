@@ -2221,9 +2221,17 @@ async function adminLagreTimer() {
   if (id) {
     const t = S.timer.find(x=>x.id===id); if(!t) return;
     t.dato=dato; t.type=type; t.start=start; t.stopp=stopp; t.mins=mins;
+    const oppdatering = {dato,type,start,stopp,mins};
+    // Får egenmeldingen en periode-id først nå (type endret TIL egenmelding, eller en gammel rad
+    // fra før denne rettelsen 2026-12-07): se finnEllerLagEgenmeldingPeriodeId (timer.js). En rad
+    // som alt har en periode-id (f.eks. fra den ansattes egen "Start egenmelding") røres ikke.
+    if (type==='egenmelding' && !t.egenmeldingPeriodeId) {
+      t.egenmeldingPeriodeId = finnEllerLagEgenmeldingPeriodeId(S.timer, t.ansattId, dato);
+      oppdatering.egenmelding_periode_id = t.egenmeldingPeriodeId;
+    }
     ignorerRealtimeTimer.add(String(id));
     setTimeout(()=>ignorerRealtimeTimer.delete(String(id)), 10000);
-    if(db) db.from('timer_entries').update({dato,type,start,stopp,mins}).eq('id',id)
+    if(db) db.from('timer_entries').update(oppdatering).eq('id',id)
       .then(r=>{if(r.error)console.error(r.error.message);});
   } else {
     const ansattId = ansattIdFelt;
@@ -2233,8 +2241,16 @@ async function adminLagreTimer() {
     // 2026-11-18) for å forgifte S.nextId selv når ID-en senere ble digit-strippet ved innlasting.
     const nyId = nyTimerId('t');
     const timerEntry = { id:nyId, ansattId:a.id, ansatt:a.navn, dato, type, start, stopp, mins, _localAt:Date.now() };
+    const rad = {id:nyId, ansatt_id:a.id, ansatt:a.navn, dato, type, start, stopp, mins};
+    // Se finnEllerLagEgenmeldingPeriodeId (timer.js): uten denne ble 4-gangersgrensen aldri
+    // håndhevet for en egenmelding lagt inn her (den ansattes egen "Start egenmelding" setter
+    // den allerede selv i lagreTimer()).
+    if (type==='egenmelding') {
+      timerEntry.egenmeldingPeriodeId = finnEllerLagEgenmeldingPeriodeId(S.timer, a.id, dato);
+      rad.egenmelding_periode_id = timerEntry.egenmeldingPeriodeId;
+    }
     S.timer.push(timerEntry);
-    if(db) db.from('timer_entries').insert({id:nyId, ansatt_id:a.id, ansatt:a.navn, dato, type, start, stopp, mins})
+    if(db) db.from('timer_entries').insert(rad)
       .then(r=>{if(r.error)console.error(r.error.message);});
   }
   planleggLocalSpeiling();
