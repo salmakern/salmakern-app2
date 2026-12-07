@@ -1044,18 +1044,34 @@ describe('«Skal ha etter visning» følger «Skal på bilen»', () => {
   const skalHa = (o) => o.utstyr.skalHa;
   const UTEN_PANORAMA = { utstyr_sjekkliste: [{ punkt: 'Panorama glasstak', ok: false }] };
   const medPanorama = () => ({ utstyr_sjekkliste: [{ punkt: 'Panorama glasstak', ok: true }] });
+  // En aktiv rad for samme produkt (501 Takluke) som medPanorama(), men kilde 'manuell' i stedet for 'sjekkliste' - brukes i tester som bare
+  // trenger ETT aktivt produkt å synke tekst for, uavhengig av sjekkliste-unntaket under (7.12.2026).
+  const medTakluke = () => ({ produkt_rettelser: [rett('legg_til', '501', { navn: 'Takluke' })] });
 
-  it('sjekklistepunkt huket av: navnet kommer inn; avhuket igjen (uten rettelse): linjen forsvinner', async () => {
+  // Rettet 7.12.2026 (Henrik, sak funnet via Autostrada Kongsberg AS): «valget er riktig, men de skal ikke stå i utstyr etter visning» - et
+  // sjekklistepunkt («Har ved ankomst») som utløser et produkt på «Skal på bilen» sier at BILEN HAR noe fra fabrikk (f.eks. fabrikktakluke), ikke
+  // at KUNDEN skal ha noe ekstra etter visningen - de to ble tidligere blandet sammen i samme fritekstfelt. Produktet står fortsatt urørt på
+  // «Skal på bilen» (styrer lager og faktura som før, se egen test under).
+  it('sjekklistepunkt huket av: produktet kommer på «Skal på bilen», men ALDRI inn i «Skal ha etter visning»', async () => {
     const o = bil({ ...medPanorama(), utstyr: { skalHa: '' } });
+    expect(sandbox.beregnSkalPaaBilen(o).rader).toContainEqual(expect.objectContaining({ nr: '501', navn: 'Takluke', kilde: 'sjekkliste' }));
     await synk(o);
-    expect(skalHa(o)).toBe('Takluke');
-    expect(o.utstyr.skalHaAuto).toEqual(['Takluke']);
-    expect(kall.length).toBe(1);
+    expect(skalHa(o)).toBe('');
+    expect(o.utstyr).not.toHaveProperty('skalHaAuto');
+    expect(kall.length).toBe(0); // ingenting å lagre i utstyr-feltet
     o.utstyrSjekkliste[0].ok = false;
     await synk(o);
     expect(skalHa(o)).toBe('');
-    expect(o.utstyr.skalHaAuto).toEqual([]);
-    expect(kall.length).toBe(2);
+    expect(kall.length).toBe(0);
+  });
+
+  it('sjekklistepunktet trekker fortsatt lager og legger fortsatt fakturalinjen, selv om teksten aldri skrives', async () => {
+    const o = bil({ ...medPanorama(), ordre_status: 'ikke_paabegynt', utstyr: { skalHa: '' } });
+    fake.svar.lager_trekk_oppskrift = () => ({ data: { batchId: 'batch_TEST', ikkeFunnet: 0 }, error: null });
+    await synk(o);
+    expect(skalHa(o)).toBe('');
+    expect(fake.rpc.some((k) => k.navn === 'lager_trekk_oppskrift')).toBe(true);
+    expect(fake.rpc.filter((k) => k.navn === 'oppdater_ordre_fiken_linje').map((k) => [k.args.p_produktnummer, !!k.args.p_linje])).toEqual([['501', true]]);
   });
 
   it('ombyggingsraden (Nytt/Brukt, Personbil) kommer aldri inn; dørbeskyttere (KIA EV9) gjør det', async () => {
@@ -1067,13 +1083,14 @@ describe('«Skal ha etter visning» følger «Skal på bilen»', () => {
     expect(skalHa(o)).toBe('Dørbeskyttere');
   });
 
-  it('Lafinto, en bestilt ombyggingsvariant (rolle satt) og en fjernet rad kommer aldri inn', () => {
+  it('Lafinto, en bestilt ombyggingsvariant (rolle satt), en fjernet rad og en sjekkliste-rad kommer aldri inn', () => {
     const linjer = sandbox.skalHaOnskedeLinjer([
       { nr: '2401', navn: 'Lafinto', kilde: 'ombygging', rolle: 'lafinto' },
       { nr: '500', navn: 'Standard ombygging', kilde: 'bestilling', rolle: 'ombygging' },
       { nr: '503', navn: 'Heldekkende   gulv', kilde: 'bestilling', rolle: null },
       { nr: '504', navn: 'Borte', kilde: 'manuell', rolle: null, fjernet: true },
       { nr: 'x', navn: 'Ombygging uten rolle', kilde: 'ombygging', rolle: null },
+      { nr: '501', navn: 'Takluke', kilde: 'sjekkliste', rolle: null },
       { nr: '503', navn: 'Heldekkende gulv', kilde: 'manuell', rolle: null },
     ]);
     expect(linjer).toEqual(['Heldekkende gulv']);
@@ -1099,14 +1116,11 @@ describe('«Skal ha etter visning» følger «Skal på bilen»', () => {
   });
 
   it('hånd-tekst forsvinner aldri og endres aldri, heller ikke en hånd-linje med samme tekst som et produkt', async () => {
-    const o = bil({ ...medPanorama(), utstyr: { skalHa: 'Hengerfeste avtalt\nTakluke\n  Ring kunden  ' } });
+    const o = bil({ ...medTakluke(), utstyr: { skalHa: 'Hengerfeste avtalt\nTakluke\n  Ring kunden  ' } });
     await synk(o);
     expect(skalHa(o)).toBe('Hengerfeste avtalt\nTakluke\n  Ring kunden  '); // ingenting endret: «Takluke» sto der for hånd
     expect(kall.length).toBe(0);
-    o.utstyrSjekkliste[0].ok = false;
-    await synk(o);
-    expect(skalHa(o)).toBe('Hengerfeste avtalt\nTakluke\n  Ring kunden  '); // hånd-linjen blir stående
-    o.produktRettelser = [rett('legg_til', '503', { navn: 'Heldekkende gulv' })];
+    o.produktRettelser = [...o.produktRettelser, rett('legg_til', '503', { navn: 'Heldekkende gulv' })];
     await synk(o);
     expect(skalHa(o)).toBe('Hengerfeste avtalt\nTakluke\nRing kunden\nHeldekkende gulv');
     o.produktRettelser = [...o.produktRettelser, rett('fjern', '503')];
@@ -1115,19 +1129,19 @@ describe('«Skal ha etter visning» følger «Skal på bilen»', () => {
   });
 
   it('en automatisk linje som er slettet for hånd legges ikke inn igjen (før produktet har vært borte og kommer tilbake)', async () => {
-    const o = bil({ ...medPanorama(), utstyr: { skalHa: '' } });
+    const o = bil({ ...medTakluke(), utstyr: { skalHa: '' } });
     await synk(o);
     o.utstyr.skalHa = ''; // slettet i tekstfeltet
     await synk(o);
     await synk(o);
     expect(skalHa(o)).toBe('');
-    o.utstyrSjekkliste[0].ok = false; await synk(o);
-    o.utstyrSjekkliste[0].ok = true; await synk(o);
+    o.produktRettelser = [rett('fjern', '501')]; await synk(o); // produktet borte fra «Skal på bilen»
+    o.produktRettelser = [rett('legg_til', '501', { navn: 'Takluke' })]; await synk(o); // kommer tilbake: behandles som nytt, legges inn igjen
     expect(skalHa(o)).toBe('Takluke');
   });
 
   it('bekreftelsen nullstilles når synken endrer teksten (og detaljen tegnes på nytt), men ikke når ingenting endret seg', async () => {
-    const o = bil({ ...medPanorama(), utstyr: { skalHa: '', skalHaBekreftet: true } });
+    const o = bil({ ...medTakluke(), utstyr: { skalHa: '', skalHaBekreftet: true } });
     await synk(o);
     expect(o.utstyr.skalHaBekreftet).toBe(false);
     expect(omtegninger).toBe(1);
@@ -1140,7 +1154,7 @@ describe('«Skal ha etter visning» følger «Skal på bilen»', () => {
   });
 
   it('gjeninntreden: buildOrdreDetail -> renderOrdreLagerbruk -> synkProduktliste finner ingen ny endring (ingen løkke, én lagring)', async () => {
-    const o = bil({ ...medPanorama(), utstyr: { skalHa: 'For hånd', skalHaBekreftet: true } });
+    const o = bil({ ...medTakluke(), utstyr: { skalHa: 'For hånd', skalHaBekreftet: true } });
     let indreRunder = 0;
     const ektSynkSkalHa = sandbox.synkSkalHaFraProduktliste;
     sandbox.synkSkalHaFraProduktliste = (...a) => { indreRunder++; return ektSynkSkalHa(...a); };
@@ -1157,7 +1171,7 @@ describe('«Skal ha etter visning» følger «Skal på bilen»', () => {
   });
 
   it('skriver ikke mens noen står i tekstfeltet (ulagret skriving går ikke tapt), og fyller feltet når det er sluppet', async () => {
-    const o = bil({ ...medPanorama(), utstyr: { skalHa: '' } });
+    const o = bil({ ...medTakluke(), utstyr: { skalHa: '' } });
     sandbox.document.activeElement = sandbox.document.getElementById('skalHaInput_' + o.id);
     await synk(o);
     expect(skalHa(o)).toBe('');
@@ -1170,16 +1184,16 @@ describe('«Skal ha etter visning» følger «Skal på bilen»', () => {
 
   it('en LEVERANSE og en GAMMEL ordre (fra før PRODUKTLISTE_FRA) røres ikke (via synkProduktliste, den ekte inngangen)', async () => {
     // Kontroll: med porten «på» ville samme gamle ordre fått Takluke (beviser at testen under faktisk avhenger av porten).
-    const kontroll = bil({ ...medPanorama(), created_at: '2026-11-10T08:00:00Z', utstyr: { skalHa: 'Gammel tekst' } });
+    const kontroll = bil({ ...medTakluke(), created_at: '2026-11-10T08:00:00Z', utstyr: { skalHa: 'Gammel tekst' } });
     await synk(kontroll);
     expect(skalHa(kontroll)).toBe('Gammel tekst\nTakluke');
     kall.length = 0;
     sandbox.erNyProduktliste = EKTE_GATE;
-    const gammel = bil({ ...medPanorama(), created_at: '2026-11-10T08:00:00Z', utstyr: { skalHa: 'Gammel tekst' } });
+    const gammel = bil({ ...medTakluke(), created_at: '2026-11-10T08:00:00Z', utstyr: { skalHa: 'Gammel tekst' } });
     await synk(gammel);
     expect(skalHa(gammel)).toBe('Gammel tekst');
     expect(gammel.utstyr).not.toHaveProperty('skalHaAuto');
-    const lev = bil({ ordretype: 'leveranse', leveranse: { merking: 'TEST' }, utstyr: { skalHa: '' }, utstyr_sjekkliste: [{ punkt: 'Panorama glasstak', ok: true }] });
+    const lev = bil({ ordretype: 'leveranse', leveranse: { merking: 'TEST' }, utstyr: { skalHa: '' }, produkt_rettelser: [rett('legg_til', '501', { navn: 'Takluke' })] });
     await synk(lev);
     expect(skalHa(lev)).toBe('');
     expect(lev.utstyr).not.toHaveProperty('skalHaAuto');
@@ -1187,7 +1201,7 @@ describe('«Skal ha etter visning» følger «Skal på bilen»', () => {
   });
 
   it('skriver med en målrettet update av bare `utstyr` på riktig ordre, markert i ignorerRealtimeFor, aldri save()', async () => {
-    const o = bil({ ...medPanorama(), utstyr: { skalHa: 'For hånd', hengerfeste: 'nei' } });
+    const o = bil({ ...medTakluke(), utstyr: { skalHa: 'For hånd', hengerfeste: 'nei' } });
     await synk(o);
     expect(kall).toHaveLength(1);
     expect(Object.keys(kall[0].p)).toEqual(['utstyr']);
@@ -1196,7 +1210,7 @@ describe('«Skal ha etter visning» følger «Skal på bilen»', () => {
   });
 
   it('feilet skriving: minnet er urørt, én beskjed, og neste synk prøver igjen (og lykkes)', async () => {
-    const o = bil({ ...medPanorama(), utstyr: { skalHa: '', skalHaBekreftet: true } });
+    const o = bil({ ...medTakluke(), utstyr: { skalHa: '', skalHaBekreftet: true } });
     svarUpdate = () => ({ data: null, error: { message: 'TEST nettfeil' } });
     await synk(o);
     expect(kall).toHaveLength(1);
@@ -1218,7 +1232,7 @@ describe('«Skal ha etter visning» følger «Skal på bilen»', () => {
   });
 
   it('et unntak fra db stopper ikke resten av synkProduktliste (lagertrekket kjører fortsatt)', async () => {
-    const o = bil({ ...medPanorama(), ordre_status: 'ikke_paabegynt', utstyr: { skalHa: '' } });
+    const o = bil({ ...medTakluke(), ordre_status: 'ikke_paabegynt', utstyr: { skalHa: '' } });
     svarUpdate = () => { throw new Error('TEST kastet'); };
     await synk(o);
     expect(skalHa(o)).toBe('');
@@ -1226,7 +1240,7 @@ describe('«Skal ha etter visning» følger «Skal på bilen»', () => {
   });
 
   it('to synk-er av samme ordre samtidig: høyst én skriving om gangen, og den siste tilstanden blir lagret til slutt', async () => {
-    const o = bil({ ...medPanorama(), utstyr: { skalHa: '' } });
+    const o = bil({ ...medTakluke(), utstyr: { skalHa: '' } });
     const ventende = []; let iGang = 0; let maks = 0;
     svarUpdate = () => { iGang++; maks = Math.max(maks, iGang); return new Promise((r) => { ventende.push(() => { iGang--; r({ data: null, error: null }); }); }); };
     const tikk = async (n) => { for (let i = 0; i < n; i++) await new Promise((r) => setImmediate(r)); };
@@ -1234,7 +1248,7 @@ describe('«Skal ha etter visning» følger «Skal på bilen»', () => {
     await tikk(3);
     expect(kall).toHaveLength(1);
     // Mens den første skrivingen henger: en rettelse legger til 503, og en ny synk kjører.
-    o.produktRettelser = [rett('legg_til', '503', { navn: 'Heldekkende gulv' })];
+    o.produktRettelser = [...o.produktRettelser, rett('legg_til', '503', { navn: 'Heldekkende gulv' })];
     const andre = synk(o);
     await tikk(3);
     expect(kall).toHaveLength(1); // den andre sender ikke en update ved siden av (ordren er merket for en ny runde)
@@ -1250,7 +1264,7 @@ describe('«Skal ha etter visning» følger «Skal på bilen»', () => {
   });
 
   it('teksten endres lokalt mens skrivingen går: minnet overskrives ikke, og en ny runde tar med den nye teksten', async () => {
-    const o = bil({ ...medPanorama(), utstyr: { skalHa: '' } });
+    const o = bil({ ...medTakluke(), utstyr: { skalHa: '' } });
     const ventende = [];
     svarUpdate = () => new Promise((r) => { ventende.push(() => r({ data: null, error: null })); });
     const tikk = async (n) => { for (let i = 0; i < n; i++) await new Promise((r) => setImmediate(r)); };
@@ -1326,18 +1340,17 @@ describe('«Skal ha»-skrivingen koordineres med save()-køen (ingen gammel utst
     return o;
   };
 
-  it('toggleUtstyrPunkt (save(id) og så synkProduktliste i samme blokk): databasen ender med den NYE «Skal ha»-teksten', async () => {
+  it('toggleUtstyrPunkt (sjekklistepunkt): legger Takluke på «Skal på bilen», men rører aldri «Skal ha etter visning» (rettet 7.12.2026)', async () => {
     const o = start({ utstyr: { skalHa: 'For hånd', skalHaBekreftet: true } });
-    sandbox.toggleUtstyrPunkt(o.id, 0); // huker av Panorama glasstak: Takluke kommer på lista
-    expect(ute.map((x) => x.type)).toEqual(['upsert']);
-    expect(ute[0].utstyr.skalHa).toBe('For hånd'); // lagringen bar den gamle verdien
+    sandbox.toggleUtstyrPunkt(o.id, 0); // huker av Panorama glasstak: Takluke kommer på «Skal på bilen»-lista
+    expect(sandbox.beregnSkalPaaBilen(o).rader).toContainEqual(expect.objectContaining({ nr: '501', kilde: 'sjekkliste' }));
+    expect(ute.map((x) => x.type)).toEqual(['upsert']); // kun selve sjekkliste-lagringen, ingen egen «Skal ha»-skriving å vente på
+    expect(ute[0].utstyr.skalHa).toBe('For hånd');
     await landAlt();
-    expect(o.utstyr.skalHa).toBe('For hånd\nTakluke');
-    expect(dbRad.utstyr.skalHa).toBe('For hånd\nTakluke');
-    expect(dbRad.utstyr.skalHaAuto).toEqual(['Takluke']);
-    expect(dbRad.utstyr.skalHaBekreftet).toBe(false);
-    expect(landet[0]).toBe('upsert'); // den fulle lagringen ble ventet ut før update-en ble sendt
-    expect(landet).toContain('update');
+    expect(o.utstyr.skalHa).toBe('For hånd'); // uendret: ikke kopiert inn
+    expect(dbRad.utstyr.skalHa).toBe('For hånd');
+    expect(dbRad.utstyr.skalHaBekreftet).toBe(true); // ingen endring i «Skal ha» => bekreftelsen nullstilles ikke
+    expect(landet).toEqual(['upsert']); // ingen målrettet update kom i tillegg
   });
 
   it('save(id) og synk i samme synkrone blokk, uten noe annet databasekall imellom: den målrettede skrivingen venter på lagringen', async () => {

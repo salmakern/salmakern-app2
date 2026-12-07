@@ -248,10 +248,16 @@ function produktlisteManglerDeler(r) {
   return (r.ingredienser || []).filter(i => { const v = (S.lagervarer || []).find(x => x.id === i.vareId); return !v || Number(v.antall) < Number(i.antall); }).length;
 }
 
-// ── Synk: «Utstyr - Skal ha etter visning» (Henrik 27.11.2026) ─────────────────────────────────────────────────────
+// ── Synk: «Utstyr - Skal ha etter visning» (Henrik 27.11.2026, innskrenket 7.12.2026) ──────────────────────────────
 // Navnet på hvert aktivt produkt i «Skal på bilen» står som egen linje i o.utstyr.skalHa (fritekstfeltet den som klargjør bilen leser), med
 // «× N» når antall > 1. Ikke selve ombyggingen (en rad med rolle: ombygging/personbil/Lafinto, eller kilde 'ombygging'): samme regel som den
 // gamle avkrysningen (oppdaterSkalHaForOppskrift, «kun Ekstra utstyr»), men uten de gamle per-modell-unntakene. Dørbeskyttere (kilde 'deler') er med.
+// IKKE en rad med kilde 'sjekkliste' (rettet 7.12.2026, Henrik: «valget er riktig, men de skal ikke stå i utstyr etter visning», sak funnet via
+// Autostrada Kongsberg AS, Mercedes-Benz Geländewagen): disse kommer fra at et punkt er huket av på «Har ved ankomst»-sjekklisten (bilen HAR f.eks.
+// fabrikktakluke eller fabrikk-2.-rads-airbag) og utløser et nødvendig ombyggingsprodukt (f.eks. «Takluke» 501) - de styrer fortsatt lager og
+// fakturalinje som før (uendret i synkProduktliste), men sier ingenting om hva KUNDEN skal få se/ha etter visningen, og så ut som et motsigende
+// «ekstra utstyr» ved siden av en ansatts egen notat («Ingen tilvalg»). En rad med SAMME produkt lagt til eksplisitt for hånd («+ Legg til utstyr»,
+// kilde 'manuell') er fortsatt med - det er en bevisst beslutning, ikke en automatisk ankomst-registrering.
 // Full avstemming hver gang (synkProduktliste kjører på hver opptegning). o.utstyr.skalHaAuto er linjene automatikken har «tatt»: lagt inn selv
 // mens produktet er på lista. Bare de kan fjernes igjen; alt annet i feltet er skrevet for hånd og blir stående (formatet kan likevel bli ryddet:
 // mellomrom i hver linje trimmes og tomme linjer forsvinner når synken skriver feltet, som den gamle oppdaterSkalHaForOppskrift alltid har gjort).
@@ -269,7 +275,7 @@ const _skalHaLinje = s => String(s == null ? '' : s).replace(/\s+/g, ' ').trim()
 function skalHaOnskedeLinjer(rader) {
   const ut = [];
   for (const r of rader || []) {
-    if (!r || r.fjernet || r.rolle || r.kilde === 'ombygging') continue;
+    if (!r || r.fjernet || r.rolle || r.kilde === 'ombygging' || r.kilde === 'sjekkliste') continue;
     const navn = _skalHaLinje(r.navn);
     if (!navn || /^\d+$/.test(navn)) continue;
     const linje = r.antall > 1 ? `${navn} × ${r.antall}` : navn;

@@ -1182,6 +1182,17 @@ sjekklista fylles ut; gamle ordrer beholder avkrysningen. Alt i `js/skal-paa-bil
   - `sw.js` CACHE v109 (v108 er brukt av grenen `henger/monteringsveiledning`). Vakt: describe «Skal ha etter visning» følger «Skal på bilen» i
     `test/skal-paa-bilen.test.js` (18 tester; alle feiler mot koden før dette arbeidet, og vernene er mutasjonssjekket: samtidighetsvernet, tall-sperren,
     «tekst endret under skriving» og feil-grenen fanges hver for seg). **Ikke sett i en innlogget nettleser.**
+  - **Innskrenket 7.12.2026 (Henrik, sak funnet via Autostrada Kongsberg AS, Mercedes-Benz Geländewagen): en rad med `kilde: 'sjekkliste'` kommer ALDRI
+    med i «Skal ha etter visning», uansett produktnavn.** En slik rad betyr at et punkt er huket av på «Har ved ankomst» (bilen HAR f.eks. fabrikktakluke
+    eller fabrikk-2.-rads-airbag), og det utløser et nødvendig ombyggingsprodukt (f.eks. «Takluke» 501 på EV9, «Airbag 2. seterad»/«Takluke» på
+    Geländewagen) - helt uavhengig av hva kunden faktisk skal ha med seg etter visningen. Blandet med en ansatts egen hånd-notat («Ingen tilvalg») så det
+    ut som en motsigelse. **Produktet står fortsatt urørt på «Skal på bilen»** og trekker lager/legger fakturalinje akkurat som før (`synkProduktliste` er
+    ikke rørt) - bare den automatiske kopieringen til fritekstfeltet er stoppet. Legges SAMME produkt til eksplisitt for hånd («+ Legg til utstyr», kilde
+    `'manuell'`), kommer det fortsatt med - det er en bevisst beslutning, ikke en automatisk ankomst-registrering. Endringen er i `skalHaOnskedeLinjer()`
+    (ett ekstra vilkår); eksisterende ordrer med slike linjer allerede i teksten rydder seg selv neste gang ordren åpnes (samme selvhelbredende mekanisme
+    som når et produkt forsvinner fra lista). Vakt: samme testfil, to tester lagt om/til (sjekklistepunktet gir ikke lenger tekst, men trekker fortsatt
+    lager og fakturalinje; `toggleUtstyrPunkt` på et sjekklistepunkt rører ikke «Skal ha etter visning»), full suite 2419/2419 grønn. `sw.js` CACHE v127.
+    **Ikke sett i en innlogget nettleser.**
 
 ## «Kun ekstrautstyr (ingen ombygging)» på bil-ordrer (2026-11-17; enklere ordre og fem statuser 2026-11-19; UTRULLET 2026-11-19 sammen med «Hengerfeste først», commit `f0ca5e8`, `sw.js` v101)
 
