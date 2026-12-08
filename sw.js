@@ -137,7 +137,7 @@
 // rett til fiken_kunde_rabatt - bare kategoriene som faktisk ble spurt om, aldri en gjettet 0/null for den andre
 // v125 - nytt app-ikon og favicon (2026-12-04): det røde «S» er byttet til saksa «A - Saks diagonalt, mørk» (samme valg som
 // Forhandlerportalen), skalert til 81 % så den holder seg innenfor maskable-sonen; bump så åpne PWA-er henter de nye icon-192/512.png
-const CACHE = 'salmakern-v127';
+const CACHE = 'salmakern-v128';
 const BILDE_CACHE = 'salmakern-bilder-v1';
 const STATIC = [
   '/manifest.json',

@@ -207,9 +207,13 @@ function ordreKortHTML(o, kontekst) {
           <div class="small muted" onclick="${apne}" style="cursor:pointer">${o.utstyr?.skalHa?esc(o.utstyr.skalHa).replace(/\n/g,', '):'Ingen tilvalg'}</div>
           <div class="small" onclick="${apne}" style="cursor:pointer">${o.kalenderDato?'📅 '+o.kalenderDato+' '+o.kalenderTid+(biltilsynStedVisning(o)?' · '+esc(biltilsynStedVisning(o)):''):'Ikke i kalender'}</div>`;
   } else {
+    // Når og hvor ordren er satt opp på biltilsynet (= kalenderplasseringen for en bil-ordre), også i «Ventende»
+    // (Henrik 2026-12-08: dette manglet her, selv om «Aktive» og Ordre-lista alt viser det). Vises bare når ordren
+    // faktisk er lagt i kalenderen - «Flytt til kalender»-knappen under sier allerede «ikke satt opp» ellers.
     detaljer = `${(o.farge && !kun)?`<div class="small muted">Farge: ${esc(o.farge)}</div>`:''}
           ${o.ankomstdato?`<div class="small muted">Ankomst: ${o.ankomstdato}</div>`:''}
           ${o.utstyr?.skalHa?`<div class="small muted">${esc(o.utstyr.skalHa).replace(/\n/g,', ')}</div>`:''}
+          ${o.kalenderDato?`<div class="small">📅 ${o.kalenderDato} ${o.kalenderTid}${biltilsynStedVisning(o)?' · '+esc(biltilsynStedVisning(o)):''}</div>`:''}
           <div style="margin-top:4px;display:flex;gap:6px">
             <button class="btn sm" onclick="${apne}">Åpne</button>
             <button class="btn sm red" onclick="openFlytt('${o.id}')">Flytt til kalender</button>
