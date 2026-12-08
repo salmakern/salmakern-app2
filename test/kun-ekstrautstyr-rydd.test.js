@@ -190,7 +190,9 @@ describe('«kun ekstrautstyr»: ingen av de skjulte verdiene vises noe sted', ()
     expect(med(kun.ut, 'oversikt_admin.weekCal', '>14:00 - Påbegynt</div>')).toBe(true); // de to smale kortene (14:00): aldri sted
     expect(del(kun.ut, 'oversikt_admin.weekCal')).not.toMatch(/-\s+-/); // ingen hengende skilletegn noe sted på kalenderkortene
     expect(del(kun.ut, 'oversikt_ansatt.weekCal')).not.toMatch(/-\s+-/);
-    expect(med(kun.ut, 'oversikt_admin.activeList', '📅 2026-11-19 10:00</div>')).toBe(true);
+    // 2026-12-08: dato-linja i «Aktive» fikk en fargekodet prikk (se oversikt-kalender.js), så teksten
+    // står nå inni et <span> i stedet for direkte i <div>-en - avslutningstaggen endret seg tilsvarende.
+    expect(med(kun.ut, 'oversikt_admin.activeList', '📅 2026-11-19 10:00</span>')).toBe(true);
     expect(med(kun.ut, 'ordreListe_admin.ordreListeResultat', '2026-11-19 10:00</span>')).toBe(true);
     expect(med(kun.ut, 'ordreListe_admin.ordreListeResultat', '2026-11-18 11:00</span>')).toBe(true);
     expect(med(kun.ut, 'oversikt_admin.weekCal', 'AB10001')).toBe(true); // kortet er der: bare stedet mangler

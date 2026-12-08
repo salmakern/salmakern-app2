@@ -202,18 +202,27 @@ function ordreKortHTML(o, kontekst) {
         </div>
       </div>`;
   } else if (kontekst === 'aktiv') {
+    // Fargekodet (Henrik 2026-12-08: skille mellom de som har satt dato og de som ikke har) - rødt når ordren
+    // ikke er lagt i kalenderen (= ingen biltilsyn-time satt opp), nøytralt når den er det. Samme dot-mønster som 'liste'.
     detaljer = `${(o.farge && !kun)?`<div class="small muted" onclick="${apne}" style="cursor:pointer">Farge: ${esc(o.farge)}</div>`:''}
           <div class="small muted" onclick="${apne}" style="cursor:pointer">Ankomst: ${o.ankomstdato||'—'}</div>
           <div class="small muted" onclick="${apne}" style="cursor:pointer">${o.utstyr?.skalHa?esc(o.utstyr.skalHa).replace(/\n/g,', '):'Ingen tilvalg'}</div>
-          <div class="small" onclick="${apne}" style="cursor:pointer">${o.kalenderDato?'📅 '+o.kalenderDato+' '+o.kalenderTid+(biltilsynStedVisning(o)?' · '+esc(biltilsynStedVisning(o)):''):'Ikke i kalender'}</div>`;
+          <div onclick="${apne}" style="cursor:pointer;display:flex;align-items:center;gap:7px">
+            <span style="width:7px;height:7px;border-radius:999px;background:${o.kalenderDato?'#3f3f46':'#ef4444'};flex-shrink:0"></span>
+            <span class="small" style="color:${o.kalenderDato?'#f4f4f5':'#fca5a5'}">${o.kalenderDato?'📅 '+o.kalenderDato+' '+o.kalenderTid+(biltilsynStedVisning(o)?' · '+esc(biltilsynStedVisning(o)):''):'Ikke i kalender'}</span>
+          </div>`;
   } else {
-    // Når og hvor ordren er satt opp på biltilsynet (= kalenderplasseringen for en bil-ordre), også i «Ventende»
-    // (Henrik 2026-12-08: dette manglet her, selv om «Aktive» og Ordre-lista alt viser det). Vises bare når ordren
-    // faktisk er lagt i kalenderen - «Flytt til kalender»-knappen under sier allerede «ikke satt opp» ellers.
+    // Fargekodet dato-rad, også i «Ventende» (Henrik 2026-12-08: skille mellom de som har satt dato og de som
+    // ikke har). Vises ALLTID nå (før kom linja bare når kalenderDato var satt) - rød prikk/tekst når ordren
+    // ikke er lagt i kalenderen, samme dot-mønster som 'liste' og 'aktiv'. «Flytt til kalender»-knappen under
+    // gjør handlingen tilgjengelig i begge tilfeller.
     detaljer = `${(o.farge && !kun)?`<div class="small muted">Farge: ${esc(o.farge)}</div>`:''}
           ${o.ankomstdato?`<div class="small muted">Ankomst: ${o.ankomstdato}</div>`:''}
           ${o.utstyr?.skalHa?`<div class="small muted">${esc(o.utstyr.skalHa).replace(/\n/g,', ')}</div>`:''}
-          ${o.kalenderDato?`<div class="small">📅 ${o.kalenderDato} ${o.kalenderTid}${biltilsynStedVisning(o)?' · '+esc(biltilsynStedVisning(o)):''}</div>`:''}
+          <div style="display:flex;align-items:center;gap:7px">
+            <span style="width:7px;height:7px;border-radius:999px;background:${o.kalenderDato?'#3f3f46':'#ef4444'};flex-shrink:0"></span>
+            <span class="small" style="color:${o.kalenderDato?'#f4f4f5':'#fca5a5'}">${o.kalenderDato?'📅 '+o.kalenderDato+' '+o.kalenderTid+(biltilsynStedVisning(o)?' · '+esc(biltilsynStedVisning(o)):''):'Ikke satt i kalender'}</span>
+          </div>
           <div style="margin-top:4px;display:flex;gap:6px">
             <button class="btn sm" onclick="${apne}">Åpne</button>
             <button class="btn sm red" onclick="openFlytt('${o.id}')">Flytt til kalender</button>
