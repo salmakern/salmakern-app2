@@ -277,8 +277,13 @@ function renderOversikt(q) {
   document.getElementById('s4').textContent = bil.filter(o=>o.status==='aktiv'&&!o.kalenderDato).length;
 
   const match = o => !q || ordreLabel(o).toLowerCase().includes(q.toLowerCase())||(o.chassis||'').toLowerCase().includes(q.toLowerCase())||(o.kunde||'').toLowerCase().includes(q.toLowerCase())||(o.eier||'').toLowerCase().includes(q.toLowerCase());
-  const aktive  = bil.filter(o=>o.status==='aktiv'&&['paabegynt','ikke_veid','klar_visning','vist_biltilsyn'].includes(o.ordreStatus)&&match(o)).sort(sorterOrdre);
-  const pending = bil.filter(o=>o.status==='aktiv'&&(o.ordreStatus==='ikke_paabegynt'||o.ordreStatus==='paa_vei')&&match(o)).sort(sorterOrdre);
+  // «Ikke satt i kalender først» (Henrik 2026-12-09): samme mønster som «Hengerfeste først» på Ordre-fanen - de uten
+  // kalenderdato øverst, resten under i vanlig rekkefølge. Ett felles valg for begge listene (Aktive og Ventende).
+  const sorterValg = document.getElementById('oversiktSorterValg')?.value || '';
+  const utenKalenderDato = o => (!o.kalenderDato ? 1 : 0);
+  const sorterFn = sorterValg === 'ikke_kalender' ? (a,b) => (utenKalenderDato(b) - utenKalenderDato(a)) || sorterOrdre(a,b) : sorterOrdre;
+  const aktive  = bil.filter(o=>o.status==='aktiv'&&['paabegynt','ikke_veid','klar_visning','vist_biltilsyn'].includes(o.ordreStatus)&&match(o)).sort(sorterFn);
+  const pending = bil.filter(o=>o.status==='aktiv'&&(o.ordreStatus==='ikke_paabegynt'||o.ordreStatus==='paa_vei')&&match(o)).sort(sorterFn);
 
   const activeEl = document.getElementById('activeList');
   const activeElHarFokusertValg = activeEl.contains(document.activeElement) && document.activeElement.tagName === 'SELECT';

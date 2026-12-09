@@ -516,7 +516,13 @@ canvas{border:1px solid #27272a;border-radius:12px;touch-action:none;background:
       <div class="card">
         <div class="row">
           <div><div class="h">Aktive ordrer</div><div class="muted small">Ordrer satt i kalender</div></div>
-          <input style="max-width:230px" placeholder="Søk reg.nr / kunde" oninput="renderOversikt(this.value)" id="sokInput">
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <input style="max-width:230px" placeholder="Søk reg.nr / kunde" oninput="renderOversikt(this.value)" id="sokInput">
+            <select id="oversiktSorterValg" onchange="renderOversikt()" style="width:auto;flex-shrink:0;background:#27272a;color:#f4f4f5;border:1px solid #3f3f46;border-radius:12px;padding:9px 12px;font-size:14px">
+              <option value="">Standard rekkefølge</option>
+              <option value="ikke_kalender">Ikke satt i kalender først</option>
+            </select>
+          </div>
         </div>
         <div class="grid g3" style="margin-top:12px" id="activeList"></div>
       </div>
