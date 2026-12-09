@@ -183,14 +183,43 @@ function erOmbyggingslinje(produktnavn: string): boolean {
 // oppførsel for alt Henrik ikke har sett på ennå). `kategoriMap` fylles rett under.
 // 'modulsystem' (migrasjon 20261117100000, Henrik 17.11) finnes BARE som eksplisitt kategori -
 // navnegjettingen gir aldri 'modulsystem', så et produkt som ikke er tagget er uendret.
+// 'ingen_rabatt' (2026-12-09, Henrik: hengerfeste 521 uten rabatt på KIA EV9, men ikke på de andre modellene): Forhandlerportalen
+// sier PER MODELL at et tillegg aldri skal ha forhandlerrabatt (portal_produkter.ingen_rabatt). Sjekkes FØRST, før den globale
+// fiken_priser.kategori; et produktnummer som ikke står i `ingenRabatt` er helt uendret (også 'modulsystem', som er fallback).
 type FikenKategori = 'ombygging' | 'ekstra_utstyr' | 'modulsystem'
-type LinjeKategori = 'ombygging' | 'ekstra' | 'modulsystem'
-function linjeKategori(produkt: { navn: string }, kategoriMap: Map<string, FikenKategori>, produktnummer: string): LinjeKategori {
+type LinjeKategori = 'ombygging' | 'ekstra' | 'modulsystem' | 'ingen_rabatt'
+function linjeKategori(produkt: { navn: string }, kategoriMap: Map<string, FikenKategori>, produktnummer: string, ingenRabatt: Set<string> = new Set()): LinjeKategori {
+  if (ingenRabatt.has(String(produktnummer).trim())) return 'ingen_rabatt'
   const eksplisitt = kategoriMap.get(produktnummer)
   if (eksplisitt === 'ombygging') return 'ombygging'
   if (eksplisitt === 'ekstra_utstyr') return 'ekstra'
   if (eksplisitt === 'modulsystem') return 'modulsystem'
   return erOmbyggingslinje(produkt.navn) ? 'ombygging' : 'ekstra'
+}
+
+// Hvilke produktnumre på fakturaen Forhandlerportalen sier skal ha 0 % rabatt for DENNE ordrens modell (portal_produkter.ingen_rabatt,
+// 2026-12-09). Samme produktnummer (521 hengerfeste) står som tillegg på mange modeller, med ulik verdi, så oppslaget er per modell:
+//  - modellen(e) = ordrens portal_modell_slug (portal-/e-postordre, modellvelgeren) PLUSS modellen til hver portal-VARIANT hvis nummer står
+//    på fakturaen (f.eks. 500 = KIA EV9 Standard ombygging). Det siste trengs fordi de fleste ordrer er skrevet inn med fritekst og ikke har
+//    slug (25.11: 2 av 85).
+//  - kandidatene = tilleggene med linjens nummer under de modellene; står ett av dem under akkurat en variant som er på fakturaen, brukes
+//    bare de (per variant). 0 % gis bare når det finnes kandidater og ALLE har ingen_rabatt = true. Ellers (ingen kandidat, eller uenige)
+//    er linjen uendret: vanlig kategori-logikk, også fiken_priser.kategori = 'modulsystem'. Aldri en gjetning den andre veien.
+// Klienten har en identisk kopi (ingenRabattNumreKlient i js/ordre-detalj.js), brukt av fakturaSjekk og rabattspørsmålet: hold dem like.
+type PortalProduktRad = { portal_id: string; type: string; modell_slug: string; variant_portal_id: string | null; fiken_nummer: string | null; ingen_rabatt?: boolean | null }
+function ingenRabattNumre(rader: PortalProduktRad[], ordreSlug: string | null | undefined, nrPaaFaktura: Set<string>): Set<string> {
+  const varianter = rader.filter((r) => r?.type === 'variant' && r.fiken_nummer != null && nrPaaFaktura.has(String(r.fiken_nummer)))
+  const modeller = new Set<string>(varianter.map((v) => String(v.modell_slug)))
+  if (ordreSlug) modeller.add(String(ordreSlug))
+  const variantIder = new Set<string>(varianter.map((v) => String(v.portal_id)))
+  const ut = new Set<string>()
+  for (const nr of nrPaaFaktura) {
+    const kandidater = rader.filter((r) => r?.type === 'tillegg' && String(r.fiken_nummer ?? '') === nr && modeller.has(String(r.modell_slug)))
+    const presise = kandidater.filter((r) => variantIder.has(String(r.variant_portal_id)))
+    const bruk = presise.length ? presise : kandidater
+    if (bruk.length && bruk.every((r) => r.ingen_rabatt === true)) ut.add(nr)
+  }
+  return ut
 }
 
 // Samme sortering som klientens sorterFikenLinjer() (js/ordre-detalj.js) - avgjør blant annet
@@ -266,7 +295,7 @@ Deno.serve(async (req) => {
 
     const { data: eksisterendeOrdre, error: ordreFeil } = await supabase
       .from('ordrer')
-      .select('fiken_kladd_url, fiken_linjer, forhandler_kontakt_id, forhandler_orgnr')
+      .select('fiken_kladd_url, fiken_linjer, forhandler_kontakt_id, forhandler_orgnr, portal_modell_slug')
       .eq('id', ordreId)
       .maybeSingle()
     if (ordreFeil) return jsonSvar({ error: 'Kunne ikke sjekke ordren: ' + ordreFeil.message }, 500)
@@ -341,6 +370,17 @@ Deno.serve(async (req) => {
     // og ikke kjenner til vårt eget kategori-felt).
     const { data: kategoriRader } = await supabase.from('fiken_priser').select('produktnummer, kategori').not('kategori', 'is', null)
     const kategoriMap = new Map<string, FikenKategori>((kategoriRader || []).map((r: any) => [String(r.produktnummer), r.kategori]))
+    // «Ingen rabatt» per modell fra Forhandlerportalen (se ingenRabattNumre over). Feiler lesingen, stoppes faktureringen: ellers kunne
+    // et tillegg Henrik har merket «ingen rabatt» stille fått forhandlerens rabatt. (Krever migrasjon 20261209100000 FØR denne utrullingen.)
+    const nrPaaFakturaen = new Set<string>(linjer.map((l: any) => String(l?.produktnummer ?? '').trim()).filter(Boolean))
+    const { data: portalProduktRader, error: portalProduktFeil } = await supabase
+      .from('portal_produkter')
+      .select('portal_id, type, modell_slug, variant_portal_id, fiken_nummer, ingen_rabatt')
+      .in('fiken_nummer', [...nrPaaFakturaen])
+    if (portalProduktFeil) {
+      return jsonSvar({ error: 'Kunne ikke lese Forhandlerportalens produktliste (regler for «ingen rabatt»): ' + portalProduktFeil.message + ' - ingenting er sendt til Fiken. Prøv igjen.' }, 502)
+    }
+    const ingenRabatt = ingenRabattNumre((portalProduktRader || []) as PortalProduktRad[], eksisterendeOrdre.portal_modell_slug, nrPaaFakturaen)
     const ukjente = linjer.map((l: any) => l.produktnummer).filter((n: string) => !produktMap.has(String(n)))
     if (ukjente.length) return jsonSvar({ error: `Fant ikke Fiken-produkt for produktnummer: ${ukjente.join(', ')}` }, 400)
     // Hver fakturalinje MÅ ha en konto (bekreftet av Henrik) - stopp heller kladden helt
@@ -462,7 +502,7 @@ Deno.serve(async (req) => {
         const erLaastRabatt = typeof l.rabatt === 'number' && Number.isFinite(l.rabatt)
         if (erOverstyrtBelop || erLaastRabatt) return false // har sin egen kilde, trenger ikke denne satsen
         const produkt = produktMap.get(String(l.produktnummer))
-        return !!produkt && linjeKategori(produkt, kategoriMap, String(l.produktnummer)) === kategori
+        return !!produkt && linjeKategori(produkt, kategoriMap, String(l.produktnummer), ingenRabatt) === kategori
       })
       const settStedet = rabattKilde === 'portal'
         ? 'i Forhandlerportalen for denne forhandleren'
@@ -564,8 +604,9 @@ Deno.serve(async (req) => {
         // linje med frosset portal-rabatt. Før dette ignorerte en slik linje avkrysningen
         // "Bruk kundens avtalte rabatt" helt, stikk i strid med det teksten lover.
         const erLaastRabatt = typeof l.rabatt === 'number' && Number.isFinite(l.rabatt)
-        const kat = linjeKategori(produkt, kategoriMap, String(l.produktnummer))
-        const kategoriSats = kat === 'ombygging' ? rabattOmbygging : kat === 'modulsystem' ? rabattModulsystem : rabattEkstraUtstyr
+        const kat = linjeKategori(produkt, kategoriMap, String(l.produktnummer), ingenRabatt)
+        // 'ingen_rabatt' (portalen, per modell): alltid 0 %. En FROSSET rabatt (erLaastRabatt) vinner fortsatt, uendret.
+        const kategoriSats = kat === 'ingen_rabatt' ? 0 : kat === 'ombygging' ? rabattOmbygging : kat === 'modulsystem' ? rabattModulsystem : rabattEkstraUtstyr
         const rabatt = !rabattSkalBrukes ? 0 : (erLaastRabatt ? l.rabatt : kategoriSats)
         if (rabatt > 0) line.discount = rabatt
       }

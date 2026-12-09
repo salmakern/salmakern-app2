@@ -79,6 +79,39 @@ describe('lesProduktliste', () => {
       expect(lesProduktliste(l).rader[0].pris_kr, `pris_kr=${pris}`).toBeNull();
     }
   });
+  // «Ingen rabatt» per modell (2026-12-09): feltet `ingen_rabatt` på et tillegg. Stopper aldri svaret; bare en ekte true på et tillegg teller.
+  it('ingen_rabatt: true på et tillegg følger med; alt annet blir false, og svaret avvises ALDRI for feltet', () => {
+    const l = kopi(LISTE); l.modeller[0].varianter[0].tillegg[0].ingen_rabatt = true;
+    const r = lesProduktliste(l);
+    expect(r.rader[1]).toMatchObject({ portal_id: 't1', ingen_rabatt: true });
+    expect(r.rader[0].ingen_rabatt).toBe(false); // varianten
+    for (const verdi of [false, undefined, null, 'true', 1, {}, []]) {
+      const m = kopi(LISTE);
+      if (verdi === undefined) delete m.modeller[0].varianter[0].tillegg[0].ingen_rabatt;
+      else m.modeller[0].varianter[0].tillegg[0].ingen_rabatt = verdi;
+      const svar = lesProduktliste(m);
+      expect(svar, JSON.stringify(verdi)).not.toBeNull();
+      expect(svar.rader[1].ingen_rabatt, JSON.stringify(verdi)).toBe(false);
+    }
+  });
+  it('ingen_rabatt: true på en variant eller en løsning teller ikke (alltid false der)', () => {
+    const l = kopi(LISTE);
+    l.modeller[0].varianter[0].ingen_rabatt = true;
+    l.modeller[0].varianter[0].tillegg[0].type = 'losning';
+    l.modeller[0].varianter[0].tillegg[0].ingen_rabatt = true;
+    const r = lesProduktliste(l);
+    expect(r.rader[0].ingen_rabatt).toBe(false);
+    expect(r.rader[1]).toMatchObject({ type: 'losning', ingen_rabatt: false });
+  });
+  it('samme produktnummer kan være true på én modell og false på en annen (raden følger modellen)', () => {
+    const l = kopi(LISTE);
+    l.modeller[0].varianter[0].tillegg[0] = { portal_id: 'heng-ev9', navn: 'Hengerfeste', type: 'tillegg', velges_nar: [], ingen_rabatt: true, produktnummer: '521', fiken_nummer: '521', nummer_status: 'ok' };
+    l.modeller[1].varianter[0].tillegg = [{ portal_id: 'heng-eqv', navn: 'Hengerfeste', type: 'tillegg', velges_nar: [], ingen_rabatt: false, produktnummer: '521', fiken_nummer: '521', nummer_status: 'ok' }];
+    l.antall.tillegg = 2;
+    const r = lesProduktliste(l);
+    expect(r.rader.find((x) => x.portal_id === 'heng-ev9')).toMatchObject({ modell_slug: 'kia-ev9', ingen_rabatt: true });
+    expect(r.rader.find((x) => x.portal_id === 'heng-eqv')).toMatchObject({ modell_slug: 'mercedes-eqv', ingen_rabatt: false });
+  });
   const brudd = {
     'ok ikke sann': (l) => { l.ok = false; },
     'feil versjon': (l) => { l.versjon = 2; },
@@ -149,6 +182,13 @@ describe('index.ts mot falsk Deno', () => {
     expect(t.kall.rpc[0].args.p).toHaveLength(4);
     expect(t.kall.rpc[0].args.p[0]).toMatchObject({ portal_id: 'v1', bilde_url: 'https://img.example/ev9-500.jpg', pris_kr: 20310 });
     expect(t.kall.rpc[0].args.p[1]).toMatchObject({ portal_id: 't1', bilde_url: null, pris_kr: null });
+  });
+  it('ingen_rabatt sendes til portal_produkter_synk som en ekte boolean på hver rad (true bare der portalen sa true på et tillegg)', async () => {
+    const l = kopi(LISTE); l.modeller[0].varianter[0].tillegg[0].ingen_rabatt = true;
+    const t = await last({ portal: { status: 200, body: l } });
+    expect((await t.kjør()).status).toBe(200);
+    const p = t.kall.rpc[0].args.p;
+    expect(p.map((x) => x.ingen_rabatt)).toEqual([false, true, false, false]);
   });
   it('ikke admin (håndhevet): 403, portalen spørres ikke', async () => {
     const t = await last({ rolle: 'ansatt' });

@@ -171,6 +171,14 @@ function fakeSupabaseKlient(svar) {
             // TOM liste (ingen eksplisitte kategorier), som gir nøyaktig samme oppførsel som
             // FØR kategoriMap fantes (ren navnegjetting via erOmbyggingslinje()).
             not: async () => svar.fiken_priser ?? { data: [], error: null },
+            // portal_produkter: .in('fiken_nummer', [...]) (regler for «ingen rabatt» per modell, 2026-12-09). Standard er en TOM liste
+            // (ingen portal-rader), som gir nøyaktig samme oppførsel som før regelen fantes. Filtrerer på de faktiske verdiene koden ber om.
+            in: async (kolonne, verdier) => {
+              eqKall.push({ tabell, kolonne, verdi: verdier, type: 'in' });
+              const s = svar[tabell] ?? { data: [], error: null };
+              if (s.error) return s;
+              return { data: (s.data || []).filter((r) => verdier.includes(String(r[kolonne]))), error: null };
+            },
           };
         },
         upsert: async () => ({ error: null }),
@@ -1285,5 +1293,177 @@ describe('fiken-fakturer: to varianter av samme ombygging (Rexton 2400/2401) avv
     const body = await res.json();
     expect(res.status, JSON.stringify(body)).toBe(201);
     expect(api.draftKall).toHaveLength(1);
+  });
+});
+
+// «Ingen rabatt» per modell fra Forhandlerportalen (portal_produkter.ingen_rabatt, migrasjon 20261209100000, Henrik 2026-12-09):
+// hengerfeste 521 skal ha 0 % på KIA EV9, men vanlig rabatt på de andre modellene som også har 521 som tillegg. Modellen finnes fra
+// ordrens portal_modell_slug ELLER fra en portal-variant hvis nummer står på fakturaen (500 = EV9 Standard ombygging).
+describe('fiken-fakturer: «ingen rabatt» per modell fra portalen (portal_produkter.ingen_rabatt, 2026-12-09)', () => {
+  const EV9 = { productId: 500, productNumber: '500', name: 'Varebilombygging av KIA EV9', incomeAccount: '3010' };
+  const EV9_PB = { productId: 524, productNumber: '524', name: 'Ombygging til personbil', incomeAccount: '3010' };
+  const REX = { productId: 2400, productNumber: '2400', name: 'Varebilombygging av Rexton', incomeAccount: '3010' };
+  const HENG = { productId: 521, productNumber: '521', name: 'Montering av tillhengerfeste', incomeAccount: '3020' };
+  const PRODUKTER = [...ALLE_PRODUKTER, EV9, EV9_PB, REX, HENG];
+  const variant = (portal_id, modell_slug, nr) => ({ portal_id, type: 'variant', modell_slug, variant_portal_id: null, fiken_nummer: nr, ingen_rabatt: false });
+  const tillegg = (portal_id, modell_slug, variantId, nr, ingen) => ({ portal_id, type: 'tillegg', modell_slug, variant_portal_id: variantId, fiken_nummer: nr, ...(ingen === undefined ? {} : { ingen_rabatt: ingen }) });
+  // Slik det skal stå i produksjon når Henrik har krysset av: 521 true på EV9, false på Rexton.
+  const PORTAL = [
+    variant('v-ev9', 'kia-ev9', '500'), tillegg('heng-ev9', 'kia-ev9', 'v-ev9', '521', true), tillegg('t180-ev9', 'kia-ev9', 'v-ev9', '502', false),
+    variant('v-rex', 'kgm-rexton', '2400'), tillegg('heng-rex', 'kgm-rexton', 'v-rex', '521', false),
+  ];
+  function svarMed({ linjer, slug = null, portal = PORTAL, rabatt = { rabatt_ombygging: 20, rabatt_ekstra_utstyr: 10 }, ekstra = {} }) {
+    return {
+      _manuellOrdre: true,
+      fiken_kunde_alias: { data: { fiken_contact_id: CONTACT_ID }, error: null },
+      fiken_kunde_rabatt: { data: rabatt, error: null },
+      ordrer: { data: { fiken_kladd_url: null, fiken_linjer: linjer, forhandler_kontakt_id: null, portal_modell_slug: slug }, error: null },
+      portal_produkter: { data: portal, error: null },
+      ...ekstra,
+    };
+  }
+  const discountFor = (lines, productId) => lines.find((x) => x.productId === productId)?.discount;
+
+  it('KIA EV9 (fritekst-ordre uten slug, 500 på fakturaen): hengerfeste 521 får INGEN rabatt, ombyggingen får sin vanlige', async () => {
+    const linjer = [linje('500'), linje('521')];
+    const l = await hentLinjer({ svar: svarMed({ linjer }), produkter: PRODUKTER }, standardBody(linjer));
+    expect(discountFor(l, 500)).toBe(20);
+    expect(discountFor(l, 521)).toBeUndefined();
+  });
+
+  it('KGM Rexton (samme 521, ingen_rabatt false): hengerfeste får vanlig ekstrautstyr-rabatt', async () => {
+    const linjer = [linje('2400'), linje('521')];
+    const l = await hentLinjer({ svar: svarMed({ linjer }), produkter: PRODUKTER }, standardBody(linjer));
+    expect(discountFor(l, 2400)).toBe(20);
+    expect(discountFor(l, 521)).toBe(10);
+  });
+
+  it('ordre med portal_modell_slug kia-ev9, men uten ombyggingslinje: 521 får ingen rabatt (modellen fra sluggen)', async () => {
+    const linjer = [linje('521')];
+    const l = await hentLinjer({ svar: svarMed({ linjer, slug: 'kia-ev9' }), produkter: PRODUKTER }, standardBody(linjer));
+    expect(discountFor(l, 521)).toBeUndefined();
+  });
+
+  it('ordre med portal_modell_slug kgm-rexton: 521 får vanlig rabatt', async () => {
+    const linjer = [linje('521')];
+    const l = await hentLinjer({ svar: svarMed({ linjer, slug: 'kgm-rexton' }), produkter: PRODUKTER }, standardBody(linjer));
+    expect(discountFor(l, 521)).toBe(10);
+  });
+
+  it('ukjent modell (ingen slug, ingen variant på fakturaen): uendret, 521 får vanlig rabatt', async () => {
+    const linjer = [linje('521')];
+    const l = await hentLinjer({ svar: svarMed({ linjer }), produkter: PRODUKTER }, standardBody(linjer));
+    expect(discountFor(l, 521)).toBe(10);
+  });
+
+  it('ingen portal-rader i det hele tatt: uendret (vanlig rabatt), og modulsystem-fallbacken virker som før', async () => {
+    const linjer = [linje('500'), linje('521')];
+    const l1 = await hentLinjer({ svar: svarMed({ linjer, portal: [] }), produkter: PRODUKTER }, standardBody(linjer));
+    expect(discountFor(l1, 521)).toBe(10);
+    const l2 = await hentLinjer({
+      svar: svarMed({ linjer, portal: [], ekstra: { fiken_priser: { data: [{ produktnummer: '521', kategori: 'modulsystem' }], error: null } } }),
+      produkter: PRODUKTER,
+    }, standardBody(linjer));
+    expect(discountFor(l2, 521)).toBeUndefined(); // modulsystem uten portal-rabattrad = 0 %
+    expect(discountFor(l2, 500)).toBe(20);
+  });
+
+  it('portal-raden finnes, men ingen_rabatt mangler eller ikke er en ekte true: behandles som false (vanlig rabatt)', async () => {
+    for (const verdi of [undefined, null, 'true', 1]) {
+      const portal = [variant('v-ev9', 'kia-ev9', '500'), { ...tillegg('heng-ev9', 'kia-ev9', 'v-ev9', '521'), ...(verdi === undefined ? {} : { ingen_rabatt: verdi }) }];
+      const linjer = [linje('500'), linje('521')];
+      const l = await hentLinjer({ svar: svarMed({ linjer, portal }), produkter: PRODUKTER }, standardBody(linjer));
+      expect(discountFor(l, 521), JSON.stringify(verdi)).toBe(10);
+    }
+  });
+
+  it('portalens false overstyrer IKKE en global modulsystem-merking (bare true kan gi 0 %, aldri fjerne den)', async () => {
+    const linjer = [linje('2400'), linje('521')];
+    const l = await hentLinjer({
+      svar: svarMed({ linjer, ekstra: { fiken_priser: { data: [{ produktnummer: '521', kategori: 'modulsystem' }], error: null } } }),
+      produkter: PRODUKTER,
+    }, standardBody(linjer));
+    expect(discountFor(l, 521)).toBeUndefined();
+  });
+
+  it('en FROSSET rabatt på linjen (l.rabatt) vinner fortsatt over «ingen rabatt» (bevisst uendret regel)', async () => {
+    const linjer = [linje('500'), linje('521', { rabatt: 12 })];
+    const l = await hentLinjer({ svar: svarMed({ linjer }), produkter: PRODUKTER }, standardBody(linjer));
+    expect(discountFor(l, 521)).toBe(12);
+  });
+
+  it('brukRabatt:false gir fortsatt ingen rabatt på noe', async () => {
+    const linjer = [linje('500'), linje('521')];
+    const l = await hentLinjer({ svar: svarMed({ linjer }), produkter: PRODUKTER }, standardBody(linjer, { brukRabatt: false }));
+    expect(discountFor(l, 500)).toBeUndefined();
+    expect(discountFor(l, 521)).toBeUndefined();
+  });
+
+  it('en «ingen rabatt»-linje trenger ingen ekstrautstyr-sats: NULL i rabatt_ekstra_utstyr stopper ikke EV9 500+521', async () => {
+    const linjer = [linje('500'), linje('521')];
+    const l = await hentLinjer({ svar: svarMed({ linjer, rabatt: { rabatt_ombygging: 20, rabatt_ekstra_utstyr: null } }), produkter: PRODUKTER }, standardBody(linjer));
+    expect(discountFor(l, 500)).toBe(20);
+    expect(discountFor(l, 521)).toBeUndefined();
+  });
+
+  it('samme NULL stopper fortsatt Rexton 2400+521 (der trenger 521 ekstrautstyr-satsen)', async () => {
+    const linjer = [linje('2400'), linje('521')];
+    const { kall, draftKall } = await last({ svar: svarMed({ linjer, rabatt: { rabatt_ombygging: 20, rabatt_ekstra_utstyr: null } }), produkter: PRODUKTER });
+    const res = await kall(standardBody(linjer));
+    expect(res.status).toBe(400);
+    expect(draftKall).toHaveLength(0);
+  });
+
+  it('per variant: 521 true under EV9 Standard (500), false under EV9 Personbil (524) - fakturaen med 524 får vanlig rabatt', async () => {
+    const portal = [
+      variant('v-ev9', 'kia-ev9', '500'), tillegg('heng-ev9', 'kia-ev9', 'v-ev9', '521', true),
+      variant('v-ev9-pb', 'kia-ev9', '524'), tillegg('heng-ev9-pb', 'kia-ev9', 'v-ev9-pb', '521', false),
+    ];
+    const linjer524 = [linje('524'), linje('521')];
+    const l1 = await hentLinjer({ svar: svarMed({ linjer: linjer524, portal }), produkter: PRODUKTER }, standardBody(linjer524));
+    expect(discountFor(l1, 521)).toBe(10);
+    const linjer500 = [linje('500'), linje('521')];
+    const l2 = await hentLinjer({ svar: svarMed({ linjer: linjer500, portal }), produkter: PRODUKTER }, standardBody(linjer500));
+    expect(discountFor(l2, 521)).toBeUndefined();
+  });
+
+  it('uenige kandidater uten variant på fakturaen (bare slug): ingen gjetning, vanlig rabatt', async () => {
+    const portal = [
+      variant('v-ev9', 'kia-ev9', '500'), tillegg('heng-ev9', 'kia-ev9', 'v-ev9', '521', true),
+      variant('v-ev9-pb', 'kia-ev9', '524'), tillegg('heng-ev9-pb', 'kia-ev9', 'v-ev9-pb', '521', false),
+    ];
+    const linjer = [linje('521')];
+    const l = await hentLinjer({ svar: svarMed({ linjer, slug: 'kia-ev9', portal }), produkter: PRODUKTER }, standardBody(linjer));
+    expect(discountFor(l, 521)).toBe(10);
+  });
+
+  it('en løsning med ingen_rabatt true (skal aldri skje) teller ikke - bare tillegg', async () => {
+    const portal = [variant('v-ev9', 'kia-ev9', '500'), { ...tillegg('heng-ev9', 'kia-ev9', 'v-ev9', '521', true), type: 'losning' }];
+    const linjer = [linje('500'), linje('521')];
+    const l = await hentLinjer({ svar: svarMed({ linjer, portal }), produkter: PRODUKTER }, standardBody(linjer));
+    expect(discountFor(l, 521)).toBe(10);
+  });
+
+  it('lesing av portal_produkter feiler: 502, ingen kladd og ingen reservasjon', async () => {
+    const linjer = [linje('500'), linje('521')];
+    const svar = svarMed({ linjer });
+    svar.portal_produkter = { data: null, error: { message: 'column portal_produkter.ingen_rabatt does not exist' } };
+    const t = await last({ svar, produkter: PRODUKTER });
+    const res = await t.kall(standardBody(linjer));
+    expect(res.status).toBe(502);
+    expect((await res.json()).error).toMatch(/ingen rabatt/);
+    expect(t.draftKall).toHaveLength(0);
+    expect(t.eqKall.some((k) => k.type === 'claim')).toBe(false);
+  });
+
+  it('spør portal_produkter om nøyaktig fakturaens produktnumre, og ordren om portal_modell_slug', async () => {
+    const linjer = [linje('500'), linje('521')];
+    const t = await last({ svar: svarMed({ linjer }), produkter: PRODUKTER });
+    expect((await t.kall(standardBody(linjer))).status).toBe(201);
+    const inKall = t.eqKall.find((k) => k.tabell === 'portal_produkter' && k.type === 'in');
+    expect(inKall).toMatchObject({ kolonne: 'fiken_nummer' });
+    expect([...inKall.verdi].sort()).toEqual(['500', '521']);
+    expect(fikenFakturerKilde).toMatch(/\.select\('fiken_kladd_url, fiken_linjer, forhandler_kontakt_id, forhandler_orgnr, portal_modell_slug'\)/);
+    expect(fikenFakturerKilde).toMatch(/\.select\('portal_id, type, modell_slug, variant_portal_id, fiken_nummer, ingen_rabatt'\)/);
   });
 });

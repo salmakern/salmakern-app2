@@ -773,6 +773,7 @@ async function hentProdukterFraPortalen(stille = false) {
     if (!res.ok || !svar.ok) { visToast('Kunne ikke hente produkter fra portalen: ' + (svar.error || res.status)); return; }
     const { data } = await db.from('portal_produkter').select('portal_id, type, modell_slug, variant_portal_id, fiken_nummer, nummer_status, navn, app_rolle, velges_nar, hentet_at');
     if (data) { S.portalProdukter = data; S.portalProduktRoller = data.filter(r => r.app_rolle); }
+    settPortalIngenRabattIder(await hentPortalIngenRabattIder());
     const endret = (svar.endredeRoller || []).length + (svar.fjernedeRoller || []).length;
     if (!stille || endret) {
       const deler = [`${svar.modeller} modeller, ${svar.rader} produkter hentet`];

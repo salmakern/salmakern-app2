@@ -922,7 +922,11 @@ function fakturaSjekk(o) {
     const lokalRad = (S.fikenKundeRabatt||[]).find(r => r.fiken_contact_id === alias.fiken_contact_id);
     if (lokalRad) { rabattRad = lokalRad; rabattKilde = 'lokal'; }
   }
-  const manglerFrossetRabatt = (o.fikenLinjer||[]).some(l => typeof l.rabatt !== 'number');
+  // «Ingen rabatt» per modell fra portalen (2026-12-09): en slik linje trenger ingen sats (fiken-fakturer gir den alltid 0 %), så den
+  // teller verken for «ingen avtalt rabatt» eller for at en kategori står tomt. Samme regel som serveren (ingenRabattNumreKlient).
+  const ingenRabatt = ingenRabattNumreKlient(portalIngenRabattRader(), o.portalModellSlug,
+    new Set((o.fikenLinjer||[]).map(l => String(l?.produktnummer ?? '').trim()).filter(Boolean)));
+  const manglerFrossetRabatt = (o.fikenLinjer||[]).some(l => typeof l.rabatt !== 'number' && !ingenRabatt.has(String(l?.produktnummer ?? '').trim()));
   // Uten alias og uten forhandler-kontakt finnes det ingen kilde å slå opp i (gammel PWA uten
   // lastingen, eller ukjent kunde som alt er varslet over) - da hoppes rabattdelen over som før.
   if (manglerFrossetRabatt && !rabattRad && (alias || o.forhandlerKontaktId)) {
@@ -1020,12 +1024,38 @@ function rabattSporsmalLinjer(o) {
 function erOmbyggingslinjeKlient(produktnavn) {
   return /ombygg/i.test(produktnavn || '');
 }
-function linjeKategoriKlient(produktnummer, info) {
+function linjeKategoriKlient(produktnummer, info, ingenRabatt) {
+  // «Ingen rabatt» per modell fra portalen går FØR den globale kategorien, som i fiken-fakturer sin linjeKategori().
+  if (ingenRabatt && ingenRabatt.has(String(produktnummer ?? '').trim())) return 'ingen_rabatt';
   const eksplisitt = info?.kategori;
   if (eksplisitt === 'ombygging') return 'ombygging';
   if (eksplisitt === 'ekstra_utstyr') return 'ekstra';
   if (eksplisitt === 'modulsystem') return 'modulsystem';
   return erOmbyggingslinjeKlient(info?.navn) ? 'ombygging' : 'ekstra';
+}
+// «Ingen rabatt» per modell (portal_produkter.ingen_rabatt, Henrik 2026-12-09: hengerfeste 521 uten rabatt på KIA EV9, men ikke på de
+// andre modellene). IDENTISK kopi av ingenRabattNumre() i supabase/functions/fiken-fakturer/index.ts - hold dem like (vakt:
+// test/ingen-rabatt-per-modell.test.js kjører samme scenarier mot begge). Gir produktnumrene på fakturaen som skal ha 0 %:
+// modellen(e) = ordrens slug + modellen til hver portal-variant hvis nummer står på fakturaen; kandidatene = tilleggene med nummeret under
+// de modellene (bare de under en variant på fakturaen, hvis noen er det); 0 % bare når det finnes kandidater og ALLE er merket.
+function ingenRabattNumreKlient(rader, ordreSlug, nrPaaFaktura) {
+  const varianter = (rader || []).filter(r => r?.type === 'variant' && r.fiken_nummer != null && nrPaaFaktura.has(String(r.fiken_nummer)));
+  const modeller = new Set(varianter.map(v => String(v.modell_slug)));
+  if (ordreSlug) modeller.add(String(ordreSlug));
+  const variantIder = new Set(varianter.map(v => String(v.portal_id)));
+  const ut = new Set();
+  for (const nr of nrPaaFaktura) {
+    const kandidater = (rader || []).filter(r => r?.type === 'tillegg' && String(r.fiken_nummer ?? '') === nr && modeller.has(String(r.modell_slug)));
+    const presise = kandidater.filter(r => variantIder.has(String(r.variant_portal_id)));
+    const bruk = presise.length ? presise : kandidater;
+    if (bruk.length && bruk.every(r => r.ingen_rabatt === true)) ut.add(nr);
+  }
+  return ut;
+}
+// Radene fra innlastingen (S.portalProdukter) med ingen_rabatt fra den egne, ikke-kritiske spørringen (S.portalIngenRabattIder, core.js).
+function portalIngenRabattRader() {
+  const ider = S.portalIngenRabattIder instanceof Set ? S.portalIngenRabattIder : new Set();
+  return (Array.isArray(S.portalProdukter) ? S.portalProdukter : []).map(r => ({ ...r, ingen_rabatt: ider.has(String(r.portal_id)) }));
 }
 // Viser spørsmålet og gir et løfte: { ombygging, ekstra (tall 0-100 der det ble spurt, ellers null), lagreFast } eller null (avbrutt).
 function visRabattSporsmal(o, antallOmbygging, antallEkstra, kanLagreFast) {
@@ -1093,15 +1123,22 @@ async function sporOmRabattHvisMangler(o, sjekk) {
   const linjer = rabattSporsmalLinjer(o);
   if (!linjer.length) return 'fortsett';
   const prisInfo = new Map();
+  let ingenRabatt = new Set();
   if (db) {
     const nr = [...new Set(linjer.map(l => String(l.produktnummer).trim()))];
     const { data, error } = await db.from('fiken_priser').select('produktnummer, navn, kategori').in('produktnummer', nr);
     if (error) { visToast('Kunne ikke sjekke produktene før fakturering (' + error.message + ') - ingenting er sendt til Fiken. Prøv igjen.', 'feil'); return 'avbryt'; }
     (data || []).forEach(p => { if (p) prisInfo.set(String(p.produktnummer).trim(), p); });
+    // «Ingen rabatt» per modell (2026-12-09): ferske rader for ALLE numrene på fakturaen (også ombyggingen, som avgjør modellen), samme
+    // spørring som fiken-fakturer. En slik linje må ALDRI få en frosset sats her: en frosset rabatt vinner over alt på serveren.
+    const alleNr = new Set((o.fikenLinjer || []).map(l => String(l?.produktnummer ?? '').trim()).filter(Boolean));
+    const pp = await db.from('portal_produkter').select('portal_id, type, modell_slug, variant_portal_id, fiken_nummer, ingen_rabatt').in('fiken_nummer', [...alleNr]);
+    if (pp.error) { visToast('Kunne ikke lese Forhandlerportalens produktliste før fakturering (' + pp.error.message + ') - ingenting er sendt til Fiken. Prøv igjen.', 'feil'); return 'avbryt'; }
+    ingenRabatt = ingenRabattNumreKlient(pp.data || [], o.portalModellSlug, alleNr);
   }
   const gruppert = linjer
-    .map(l => ({ l, kategori: linjeKategoriKlient(String(l.produktnummer).trim(), prisInfo.get(String(l.produktnummer).trim())) }))
-    .filter(x => x.kategori !== 'modulsystem');
+    .map(l => ({ l, kategori: linjeKategoriKlient(String(l.produktnummer).trim(), prisInfo.get(String(l.produktnummer).trim()), ingenRabatt) }))
+    .filter(x => x.kategori !== 'modulsystem' && x.kategori !== 'ingen_rabatt');
   if (!gruppert.length) return 'fortsett';
   const ombyggingLinjer = gruppert.filter(x => x.kategori === 'ombygging').map(x => x.l);
   const ekstraLinjer = gruppert.filter(x => x.kategori === 'ekstra').map(x => x.l);

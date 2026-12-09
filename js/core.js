@@ -721,9 +721,22 @@ function beregnNextId(ansatte, timer, utstyrMaler, monteringsveiledninger) {
   return Math.max(100, ...alleIds) + 1;
 }
 
+// «Ingen rabatt» per modell fra Forhandlerportalen (portal_produkter.ingen_rabatt, migrasjon 20261209100000, Henrik 2026-12-09): bare
+// id-ene til radene som er merket. Egen, IKKE-kritisk spørring (ikke en kolonne i hovedspørringen over portal_produkter): kjører en ny
+// klient mot en database uten kolonnen, feiler bare denne, og «Skal på bilen»/ombyggingsnumrene virker som før. Brukes av fakturaSjekk
+// (portalIngenRabattRader i ordre-detalj.js). Rabattspørsmålet før fakturering leser selv ferske rader fra databasen.
+async function hentPortalIngenRabattIder() {
+  try { return await db.from('portal_produkter').select('portal_id').eq('ingen_rabatt', true); }
+  catch (e) { return { data: null, error: e }; }
+}
+function settPortalIngenRabattIder(res) {
+  if (res && res.error) console.error('Henting av «ingen rabatt»-reglene fra portalen feilet:', res.error.message || res.error);
+  S.portalIngenRabattIder = new Set(((res && res.data) || []).map(r => String(r.portal_id)));
+}
+
 async function loadFromSupabase() {
   const lastStart = Date.now();
-  const [aR,oR,tR,sR,pmkR,fkaR,fkrR,ppR,pkrR] = await Promise.all([
+  const [aR,oR,tR,sR,pmkR,fkaR,fkrR,ppR,pkrR,pirR] = await Promise.all([
     db.from('ansatte').select('*').order('id'),
     hentAlleRader(() => db.from('ordrer').select('*').order('created_at').order('id')),
     hentAlleRader(() => db.from('timer_entries').select('*').order('created_at',{ascending:false}).order('id')),
@@ -737,7 +750,8 @@ async function loadFromSupabase() {
     // Trinn 2 «Én produktliste»: ombyggingsnumrene per modell fra Forhandlerportalen (bare radene med en rolle, ca. 20).
     db.from('portal_produkter').select('portal_id, type, modell_slug, variant_portal_id, fiken_nummer, nummer_status, navn, app_rolle, velges_nar, hentet_at'),
     // Forhandlerportalens rabattsatser (s08-063 fase 2): fiken-fakturer bruker dem FØR fiken_kunde_rabatt, og fakturaSjekk() må se det samme. Kun admin (RLS).
-    db.from('portal_kunde_rabatt').select('kontakt_id, rabatt_standard, rabatt_ekstrautstyr, rabatt_modulsystem')
+    db.from('portal_kunde_rabatt').select('kontakt_id, rabatt_standard, rabatt_ekstrautstyr, rabatt_modulsystem'),
+    hentPortalIngenRabattIder()
   ]);
   // VIKTIG: må sjekkes for ALLE spørringer, ikke bare ansatte - hvis f.eks. ordre-
   // spørringen feiler forbigående (nettverksglipp, sesjonsfornyelse etter lang pause
@@ -759,6 +773,7 @@ async function loadFromSupabase() {
   S.portalProdukter = ppR.data || [];
   // Trinn 2: rollene (ombygging/personbil/lafinto) per modell, som finnFikenOmbyggingModell bruker.
   S.portalProduktRoller = S.portalProdukter.filter(r => r.app_rolle);
+  settPortalIngenRabattIder(pirR);
   // Ikke-kritisk (bare admin-tilgjengelig, RLS) - en feilende lesing (gammel PWA-cache uten
   // disse spørringene, forbigående nettfeil) skal bare gi en tom liste, ikke kaste og blokkere
   // hele innlastingen for det (samme prinsipp som portalModellKobling over).

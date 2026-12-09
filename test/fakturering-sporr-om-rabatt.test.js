@@ -18,7 +18,7 @@ const DEFAULT_PRISER = [
 ];
 
 let server; // «databasens» kopi av fikenLinjer per ordre, og alle kall
-function lagDb({ priser = DEFAULT_PRISER, prisFeil = null, rpcFeil = null, fikenKundeRabattFeil = null } = {}) {
+function lagDb({ priser = DEFAULT_PRISER, prisFeil = null, rpcFeil = null, fikenKundeRabattFeil = null, portalProdukter = [], portalFeil = null } = {}) {
   const kjede = (res) => {
     const p = Promise.resolve(res);
     const h = new Proxy(function () {}, {
@@ -31,6 +31,7 @@ function lagDb({ priser = DEFAULT_PRISER, prisFeil = null, rpcFeil = null, fiken
     from(tabell) {
       server.from.push(tabell);
       if (tabell === 'fiken_priser') return kjede({ data: prisFeil ? null : priser, error: prisFeil });
+      if (tabell === 'portal_produkter') return kjede({ data: portalFeil ? null : portalProdukter, error: portalFeil });
       if (tabell === 'fiken_kunde_rabatt') {
         return {
           upsert(rad, opts) {
@@ -407,5 +408,75 @@ describe('(4) uendret når det ikke mangler noe', () => {
 describe('lesRabattSats', () => {
   it.each([['20', 20], ['0', 0], ['100', 100], ['12,5', 12.5], ['7.25', 7.25], [' 15 % ', 15], ['', null], ['101', null], ['-1', null], ['1,234', null], ['tjue', null], ['1e2', null]])('%j gir %j', (inn, ut) => {
     expect(sandbox.lesRabattSats(inn)).toBe(ut);
+  });
+});
+
+// «Ingen rabatt» per modell fra portalen (portal_produkter.ingen_rabatt, Henrik 2026-12-09): et tillegg som portalen sier aldri skal ha
+// rabatt på DENNE modellen (hengerfeste 521 på KIA EV9) må ALDRI få en frosset sats fra spørsmålet - en frosset rabatt vinner over alt
+// på serveren, så da ville hengerfestet fått rabatt likevel. Samme 521 på en annen modell (Rexton) spørres om som før.
+describe('Rabattspørsmålet og «ingen rabatt» per modell (2026-12-09)', () => {
+  const PORTAL = [
+    { portal_id: 'v-ev9', type: 'variant', modell_slug: 'kia-ev9', variant_portal_id: null, fiken_nummer: '500', ingen_rabatt: false },
+    { portal_id: 'heng-ev9', type: 'tillegg', modell_slug: 'kia-ev9', variant_portal_id: 'v-ev9', fiken_nummer: '521', ingen_rabatt: true },
+    { portal_id: 'v-rex', type: 'variant', modell_slug: 'kgm-rexton', variant_portal_id: null, fiken_nummer: '2400', ingen_rabatt: false },
+    { portal_id: 'heng-rex', type: 'tillegg', modell_slug: 'kgm-rexton', variant_portal_id: 'v-rex', fiken_nummer: '521', ingen_rabatt: false },
+  ];
+  const PRISER = [...DEFAULT_PRISER, { produktnummer: '2400', navn: 'Varebilombygging av Rexton', kategori: 'ombygging' }];
+  const ev9Linjer = () => [
+    { id: 'fl_a', produktnummer: '500', antall: 1, pris: 50000, mva: 'high' },
+    { id: 'fl_h', produktnummer: '521', antall: 1, pris: 9000, mva: 'high' },
+  ];
+  const rexLinjer = () => [
+    { id: 'fl_r', produktnummer: '2400', antall: 1, pris: 50000, mva: 'high' },
+    { id: 'fl_h', produktnummer: '521', antall: 1, pris: 9000, mva: 'high' },
+  ];
+
+  it('KIA EV9: hengerfeste 521 spørres ikke om og fryses aldri; bare ombyggingen får satsen', async () => {
+    app.settDb(lagDb({ priser: PRISER, portalProdukter: PORTAL }));
+    const o = nyOrdre({ linjer: ev9Linjer() });
+    const p = sandbox.fakturerViaFiken(o.id);
+    await ventTil(() => sporsmalVist(o));
+    expect(el('fikenRabattAntallOmbygging').textContent).toBe('1 fakturalinje');
+    expect(el('fikenRabattEkstraRad').style.display).toBe('none');
+    el('fikenRabattSatsOmbygging').value = '20';
+    sandbox.besvarRabattSporsmal('sats');
+    await p;
+    expect(edgeKall).toHaveLength(1);
+    const linjer = edgeKall[0].serverLinjer;
+    expect(linjer.find(l => l.produktnummer === '500').rabatt).toBe(20);
+    expect(linjer.find(l => l.produktnummer === '521').rabatt).toBeUndefined();
+    expect(server.rpc.some(k => k.a?.p_produktnummer === '521' || k.a?.p_linje?.produktnummer === '521')).toBe(false);
+  });
+
+  it('KGM Rexton (samme 521, ingen_rabatt false): 521 spørres om som ekstra utstyr, som før', async () => {
+    app.settDb(lagDb({ priser: PRISER, portalProdukter: PORTAL }));
+    const o = nyOrdre({ linjer: rexLinjer() });
+    const p = sandbox.fakturerViaFiken(o.id);
+    await ventTil(() => sporsmalVist(o));
+    expect(el('fikenRabattAntallEkstra').textContent).toBe('1 fakturalinje');
+    el('fikenRabattSatsOmbygging').value = '20';
+    el('fikenRabattSatsEkstra').value = '10';
+    sandbox.besvarRabattSporsmal('sats');
+    await p;
+    expect(edgeKall[0].serverLinjer.find(l => l.produktnummer === '521').rabatt).toBe(10);
+  });
+
+  it('KIA EV9 der 521 er den ENESTE linjen som mangler rabatt: ingen spørsmål, rett til Fiken (ingenting å spørre om)', async () => {
+    app.settDb(lagDb({ priser: PRISER, portalProdukter: PORTAL }));
+    const linjer = ev9Linjer(); linjer[0].rabatt = 20;
+    const o = nyOrdre({ linjer });
+    await sandbox.fakturerViaFiken(o.id);
+    expect(sporsmalVist(o)).toBe(false);
+    expect(edgeKall).toHaveLength(1);
+    expect(edgeKall[0].serverLinjer.find(l => l.produktnummer === '521').rabatt).toBeUndefined();
+  });
+
+  it('lesing av portal_produkter feiler: ingenting sendes til Fiken, ingen satser frosset, beskjed vises', async () => {
+    app.settDb(lagDb({ priser: PRISER, portalFeil: { message: 'TEST-nettfeil' } }));
+    const o = nyOrdre({ linjer: ev9Linjer() });
+    await sandbox.fakturerViaFiken(o.id);
+    expect(edgeKall).toHaveLength(0);
+    expect(server.rpc).toHaveLength(0);
+    expect(toasts.some(t => /Forhandlerportalens produktliste/.test(t))).toBe(true);
   });
 });

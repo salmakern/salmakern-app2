@@ -135,6 +135,8 @@ function fakeSupabaseKlientFiken(o) {
             // liste her, akkurat som uten denne testens egen fiken_kunde_rabatt-respons:
             // ingen eksplisitte kategorier, ren navnegjetting som før.
             not: async () => ({ data: [], error: null }),
+            // portal_produkter sin .in('fiken_nummer', ...) (regler for ingen rabatt per modell, 2026-12-09): ingen rader = uendret oppførsel.
+            in: async () => ({ data: [], error: null }),
           };
         },
         upsert: async () => ({ error: null }),

@@ -83,6 +83,8 @@ function fakeSupabaseKlient(svar) {
               return { maybeSingle: async () => rad };
             },
             not: async () => svar.fiken_priser ?? { data: [], error: null },
+            // portal_produkter sin .in('fiken_nummer', ...) (regler for ingen rabatt per modell, 2026-12-09): ingen rader = uendret oppførsel.
+            in: async () => ({ data: [], error: null }),
           };
         },
         upsert: async () => ({ error: null }),
