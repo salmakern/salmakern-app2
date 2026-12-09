@@ -87,6 +87,58 @@ describe('siden', () => {
   });
 });
 
+describe('søk (9.12.2026, Henrik: «får ikke søkt»)', () => {
+  const sokFelt = () => sandbox.document.getElementById('faktureringSok');
+  afterEach(() => { sokFelt().value = ''; });
+
+  it('faktureringTreffer: del av chassis.nr, reg.nr, kunde, kontaktperson og bil, uavhengig av store/små bokstaver; tomt søk treffer alt', () => {
+    const o = ordre({ chassis: 'TESTWXYZ000000165', regnr: 'TE12345', kunde: 'TEST Fana Bil AS', eier: 'TEST Kontakt Person' });
+    for (const s of ['', '   ', '0165', 'wxyz', 'te123', 'fana', 'kontakt', 'ev9', 'KIA', 'fana 0165']) expect(sandbox.faktureringTreffer(o, s), s).toBe(true);
+    for (const s of ['9999', 'avetti', 'fana 9999']) expect(sandbox.faktureringTreffer(o, s), s).toBe(false);
+  });
+  it('tåler tomme og uventede felt (null, tall) uten å kaste', () => {
+    const o = ordre({ chassis: null, regnr: null, kunde: null, eier: null });
+    o.regnr = 12345;
+    expect(sandbox.faktureringTreffer(o, '123')).toBe(true);
+    expect(sandbox.faktureringTreffer(o, 'finnes ikke')).toBe(false);
+  });
+  it('en leveranse finnes på merkingen', () => {
+    const lev = leveranse({ ordre_status: 'sendt', leveranse: { merking: 'TEST Pall 7' } });
+    expect(sandbox.faktureringTreffer(lev, 'pall 7')).toBe(true);
+  });
+  it('siden viser bare treffene, og antallene på knappene følger søket', () => {
+    const a = ordre({ chassis: 'TESTWXYZ000000165' }), b = ordre({ chassis: 'TESTWXYZ000000277' }), c = ordre({ chassis: 'TESTWXYZ000000388', kunde: '' });
+    S.ordrer = [a, b, c];
+    sokFelt().value = '0165';
+    sandbox.renderFakturering();
+    let html = innhold.innerHTML;
+    expect(html).toContain('Alle (1)');
+    expect(html).toContain('Stopper (0)');
+    expect((html.match(/Åpne ordren/g) || []).length).toBe(1);
+    expect(html).toContain('TESTWXYZ000000165');
+    expect(html).not.toContain('TESTWXYZ000000277');
+    sokFelt().value = '';
+    sandbox.renderFakturering();
+    html = innhold.innerHTML;
+    expect(html).toContain('Alle (3)');
+    expect((html.match(/Åpne ordren/g) || []).length).toBe(3);
+  });
+  it('ingen treff gir en egen beskjed, ikke «Ingen ordrer venter på fakturering»', () => {
+    S.ordrer = [ordre()];
+    sokFelt().value = 'finnesikke';
+    sandbox.renderFakturering();
+    expect(innhold.innerHTML).toContain('passer med søket');
+  });
+  it('søkefeltet ligger statisk i salmakern.html (utenfor #faktureringInnhold), så det ikke mister fokus når lista tegnes', async () => {
+    const fs = await import('node:fs');
+    const html = fs.readFileSync(new URL('../salmakern.html', import.meta.url), 'utf8');
+    const felt = html.indexOf('id="faktureringSok"'), innholdPos = html.indexOf('id="faktureringInnhold"');
+    expect(felt).toBeGreaterThan(-1);
+    expect(felt).toBeLessThan(innholdPos);
+    expect(html.slice(felt, felt + 300)).toContain('oninput="renderFakturering()"');
+  });
+});
+
 describe('Lag kladd i Fiken', () => {
   it('avbrutt bekreftelse gjør ingenting; bekreftet kaller den vanlige fakturerViaFiken én gang', async () => {
     const o = ordre(); S.ordrer = [o];

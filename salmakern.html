@@ -1251,7 +1251,8 @@ canvas{border:1px solid #27272a;border-radius:12px;touch-action:none;background:
     <section id="fakturering" class="page">
       <div class="card" style="margin-bottom:12px">
         <div class="h">Fakturering <span class="kort-admin-merke">ADMIN</span></div>
-        <div class="small muted" style="margin-top:4px">Alle ordrer som venter på fakturering (Klar til henting, Vist på biltilsynet og Hentet uten fakturering). 🟢 klar · 🟡 sjekk selv · 🔴 stopper. Summen er veiledende og før kundens rabatt.</div>
+        <div class="small muted" style="margin-top:4px">Alle ordrer som venter på fakturering (biler som er Klar for henting eller Hentet, og leveranser som er Sendt). 🟢 klar · 🟡 sjekk selv · 🔴 stopper. Summen er veiledende og før kundens rabatt.</div>
+        <input id="faktureringSok" type="search" placeholder="Søk på chassis.nr, reg.nr, kunde, kontaktperson, bil..." oninput="renderFakturering()" autocomplete="off" style="width:100%;box-sizing:border-box;margin-top:10px;background:#27272a;color:#f4f4f5;border:1px solid #3f3f46;border-radius:12px;padding:9px 12px;font-size:14px">
       </div>
       <div id="faktureringInnhold"></div>
     </section>

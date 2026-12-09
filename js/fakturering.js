@@ -46,6 +46,19 @@ function faktureringSum(o) {
   return { linjer, sum: linjer.reduce((s, l) => s + (l.sum || 0), 0), ukjente };
 }
 
+// Søk på Fakturering-siden (Henrik 9.12.2026: «får ikke søkt»). Feltet #faktureringSok ligger statisk i salmakern.html (som #ordreSok),
+// så verdi og fokus overlever at lista tegnes på nytt. Treffer chassis.nr, reg.nr, kunde, kontaktperson, merke/modell og leveransens
+// merking; hvert ord i søket må finnes (uavhengig av store/små bokstaver). Tomt søk treffer alt.
+function faktureringTreffer(o, sok) {
+  const ord = String(sok ?? '').toLowerCase().trim().split(/\s+/).filter(Boolean);
+  if (!ord.length) return true;
+  let tittel = '';
+  try { tittel = ordreLabelFull(o); } catch (e) { tittel = ''; }
+  const tekst = [tittel, o.chassis, o.regnr, o.kunde, o.eier, o.merke, o.modell, o.leveranse && o.leveranse.merking]
+    .map(v => String(v ?? '')).join(' ').toLowerCase();
+  return ord.every(w => tekst.includes(w));
+}
+
 const faktKr = n => Math.round(n).toLocaleString('nb-NO') + ' kr';
 
 async function hentFikenPriserForFakturering() {
@@ -64,7 +77,9 @@ function renderFakturering() {
   try {
     const FARGE = { rod: '#ef4444', gul: '#facc15', gronn: '#22c55e' };
     const RANG = { rod: 0, gul: 1, gronn: 2 };
-    const alle = faktureringKandidater().map(o => ({ o, sjekk: faktureringSjekk(o) }));
+    const sok = String(document.getElementById('faktureringSok')?.value || '');
+    const sokAktivt = !!sok.trim();
+    const alle = faktureringKandidater().filter(o => faktureringTreffer(o, sok)).map(o => ({ o, sjekk: faktureringSjekk(o) }));
     const antall = { gronn: 0, gul: 0, rod: 0 };
     alle.forEach(r => { antall[r.sjekk.niva] = (antall[r.sjekk.niva] || 0) + 1; });
     const filtrert = alle.filter(r => faktureringFilter === 'alle' || r.sjekk.niva === faktureringFilter)
@@ -102,7 +117,7 @@ function renderFakturering() {
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">
         ${chip('alle', `Alle (${alle.length})`)}${chip('gronn', `Klare (${antall.gronn})`)}${chip('gul', `Sjekk selv (${antall.gul})`)}${chip('rod', `Stopper (${antall.rod})`)}
       </div>
-      ${filtrert.length ? filtrert.map(rad).join('') : `<div class="card"><div class="muted small">${alle.length ? 'Ingen ordrer i dette utvalget.' : 'Ingen ordrer venter på fakturering.'}</div></div>`}`;
+      ${filtrert.length ? filtrert.map(rad).join('') : `<div class="card"><div class="muted small">${alle.length ? 'Ingen ordrer i dette utvalget.' : sokAktivt ? 'Ingen ordrer som venter på fakturering passer med søket.' : 'Ingen ordrer venter på fakturering.'}</div></div>`}`;
   } catch (e) { console.error('renderFakturering feilet:', e && e.message); el.innerHTML = '<div class="err-text">Kunne ikke vise faktureringen - se konsollen.</div>'; }
 }
 

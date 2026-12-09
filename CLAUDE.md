@@ -23,6 +23,23 @@ ble bekreftet tilstrekkelig - de ble gjort sammen, så det er uklart hvilken som
 avgjørende. Skjer dette igjen: prøv denne kombinasjonen FØR du antar det er en kodebug -
 spesielt hvis feilen kun rammer én bruker/enhet og alt fungerer normalt for andre.
 
+## Feilsøkingsnotat: "Skriv ut Vegvesen-dokumenter" havner i Adobe i stedet for Edges utskriftsdialog (2026-12-08)
+
+En bruker rapporterte at «Skriv ut» på Vegvesen-dokumenter i en ordre åpnet Adobe i nettleseren
+i stedet for den vanlige utskriftsdialogen. **Ikke en kodebug**: `vegvesenSkrivUt()`
+(`js/vegvesen-dokumenter.js`, linje ~1689) åpner et tomt faneblad synkront, fletter PDF-ene med
+PDFLib, lager en blob-URL og navigerer samme faneblad dit med `vindu.onload = () => vindu.print()`
+- funksjonen er avhengig av at NETTLESERENS EGEN innebygde PDF-visning laster blob-en og fyrer
+`onload`, slik at `print()` åpner nettleserens utskriftsdialog. Er en **Adobe Acrobat-
+nettleserutvidelse** installert og aktiv, kapler den PDF-visningen i fanen i stedet for Edges
+egen - da vises Adobes grensesnitt i stedet for utskriftsdialogen, og `onload`/`print()`-koblingen
+kan ikke stoles på.
+
+**Løsning (bekreftet, løste problemet samme dag):** `edge://extensions` → slå AV Adobe Acrobat-
+utvidelsen (trenger ikke avinstalleres). Sjekk i tillegg `edge://settings/content/pdfDocuments` at
+«Last alltid ned PDF-filer» står AV (PDF-er skal åpnes i Edge, ikke lastes ned). Skjer dette på en
+annen ansatts PC: prøv dette FØR du antar at `vegvesenSkrivUt()`/PDFLib-flettingen er buggy.
+
 Internt PWA-verktøy for Telemark Salmakerverksted: ordrehåndtering, timeregistrering/lønn,
 lager, admin-ark og mer. Ren HTML/CSS/JS - ingen byggesteg, ingen rammeverk. Backend er
 Supabase (Postgres + Auth + Storage + Realtime + Edge Functions). Deployes til GitHub Pages.
@@ -1230,6 +1247,11 @@ Alt i `js/fakturering.js` (lastes etter `skal-paa-bilen.js`).
   Vist på biltilsynet, som sto med frem til denne datoen), og leveranser med status Sendt (Under arbeid/Klar til sending er ikke med). `fakturaSjekk`
   trengte ingen endring for leveranser: «Skal på bilen»-sammenligningen (trinn 4 under) og ombyggingssjekken er allerede bil-only via `erNyProduktliste`/
   `o.ombygging`. `sw.js` CACHE v97.
+- **Søkefelt (2026-12-09, Henrik: «får ikke søkt»; UTRULLET samme dag med Henriks ja)**: `#faktureringSok` ligger statisk i
+  `salmakern.html` (utenfor `#faktureringInnhold`, som `#ordreSok`, så fokus og verdi overlever opptegningen). `faktureringTreffer(o, sok)` treffer
+  chassis.nr, reg.nr, kunde, kontaktperson, merke/modell og leveransens merking; hvert ord må finnes, uavhengig av store/små bokstaver. Antallene på
+  knappene (Alle/Klare/Sjekk selv/Stopper) følger søket. Hjelpeteksten øverst sier nå det utvalget faktisk er (nevnte fortsatt «Vist på biltilsynet»).
+  `sw.js` CACHE v130. Vakt: describe «søk» i `test/fakturering.test.js`. Sett lokalt med TEST-data (uten innlogging) ved 1024 og 375 px.
 - **«Lag kladd i Fiken»** (`faktureringLagKladd`): sperret når noe stopper (rødt), mens en kladd lages, og uten linjer. Bekreftelse med kunde,
   antall linjer og sum, så den VANLIGE `fakturerViaFiken` (samme kontroller, edge-funksjon og avtalte rabatt). Ingen egen Fiken-vei.
 - **Oversikt-kortet «Klar til fakturering» er FJERNET (2026-11-18, Henrik: «klar til fakturering må vekk kun faktorering siden»)**: antallene
