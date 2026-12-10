@@ -452,3 +452,83 @@ describe('KGM Rexton - Andre endringer-overstyring for Brukt Kjøretøy', () => 
     expect(ev9.andreEndringerBruktEkskluder).toBeUndefined();
   });
 });
+
+// «-» i Vekter → Vogntog betyr at bilen aldri kan ha hengerfeste (Henrik 2026-12-10). Før dette
+// gjorde tall('-') = 0 at den automatiske beregningen skrev et regnet minustall i vogntog.e,
+// og Fabrikantattesten viste «0kg» inn og et minustall ut.
+describe('Vogntog markert «-» (ikke aktuelt, ingen hengerfeste)', () => {
+  function nySandbox() {
+    const logg = [];
+    const env = loadScript('vegvesen-dokumenter.js', {
+      db: null, logChange: (_o, t) => logg.push(t), planleggLocalSpeiling: () => {},
+    });
+    return { env, logg };
+  }
+  function ev9(vogntogA, vogntogE = '') {
+    return {
+      id: 'ord_v', merke: 'KIA', modell: 'EV9',
+      vekter: {
+        totalvekt: { a: '3240', e: '', v: '2500' },
+        vogntog: { a: vogntogA, e: vogntogE, v: '' },
+        foraksel: { a: '1590', e: '', v: '1240' },
+        bakaksel: { a: '1860', e: '', v: '1260' },
+      },
+    };
+  }
+
+  it('beregningen skriver «-» i vogntog.e og returnerer justertVogntog «-»', async () => {
+    const { env } = nySandbox();
+    const o = ev9('-', '4000');
+    const res = await env.vegvesenBeregnOgSettEndring(o);
+    expect(o.vekter.vogntog.e).toBe('-');
+    expect(res.justertVogntog).toBe('-');
+    // Totalvekt og aksler regnes som før.
+    expect(o.vekter.foraksel.e).toBe('1590');
+    expect(o.vekter.bakaksel.e).toBe('1860');
+    expect(o.vekter.totalvekt.e).toBe(String(res.justertP));
+  });
+
+  it('godtar mellomrom rundt «-»', async () => {
+    const { env } = nySandbox();
+    const o = ev9(' - ');
+    const res = await env.vegvesenBeregnOgSettEndring(o);
+    expect(o.vekter.vogntog.e).toBe('-');
+    expect(res.justertVogntog).toBe('-');
+  });
+
+  it('et vanlig tall regnes som før (ankomst minus nedjustering av totalvekt)', async () => {
+    const { env } = nySandbox();
+    const o = ev9('5000');
+    const res = await env.vegvesenBeregnOgSettEndring(o);
+    const delta = 3240 - res.justertP;
+    expect(res.justertVogntog).toBe(5000 - delta);
+    expect(o.vekter.vogntog.e).toBe(String(5000 - delta));
+  });
+
+  it('tomt felt regnes som før (0 minus nedjustering), ikke som «-»', async () => {
+    const { env } = nySandbox();
+    const o = ev9('');
+    const res = await env.vegvesenBeregnOgSettEndring(o);
+    expect(typeof res.justertVogntog).toBe('number');
+    expect(o.vekter.vogntog.e).toBe(String(0 - (3240 - res.justertP)));
+  });
+
+  it('Fabrikantattest: «Tillatt vogntogvekt» viser «-» i Inn og Ut når vogntog er markert', () => {
+    const { env } = nySandbox();
+    // Selv om endringVogntog skulle komme inn som et tall, avgjør kildefeltet.
+    expect(env.fabrikantattestVogntogRad(ev9('-'), 1234))
+      .toEqual(['Tillatt vogntogvekt', '-', '-', 'Egenerklæring', 'Telemark Salmakerverksted']);
+    expect(env.fabrikantattestVogntogRad(ev9('-'), '-'))
+      .toEqual(['Tillatt vogntogvekt', '-', '-', 'Egenerklæring', 'Telemark Salmakerverksted']);
+  });
+
+  it('Fabrikantattest: vanlige kg-tall når vogntog ikke er markert', () => {
+    const { env } = nySandbox();
+    const rad = env.fabrikantattestVogntogRad(ev9('5000'), 4950);
+    expect(rad[0]).toBe('Tillatt vogntogvekt');
+    expect(rad[1]).toBe(env.vegvesenFmtKg(5000) + 'kg');
+    expect(rad[2]).toBe(env.vegvesenFmtKg(4950) + 'kg');
+    expect(rad.slice(3)).toEqual(['Egenerklæring', 'Telemark Salmakerverksted']);
+    expect(env.fabrikantattestVogntogRad(ev9(''), 0)[1]).toBe(env.vegvesenFmtKg(0) + 'kg');
+  });
+});

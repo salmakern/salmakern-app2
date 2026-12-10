@@ -843,7 +843,6 @@ async function genFabrikantattestPDF(o, endringP, endringVogntog, egenvektUt) {
   // (IKKE et fast modell-tall) - bekreftet av Henrik 2026-09-14: "alt må hentes fra
   // vekter". Ut = Endring (samme kg trukket fra som i Vektfordeling, se endringP/endringVogntog).
   const innTotalvekt = parseFloat(String(o.vekter?.totalvekt?.a||'').replace(',','.')) || 0;
-  const innVogntog = parseFloat(String(o.vekter?.vogntog?.a||'').replace(',','.')) || 0;
   const sitteplasser = vegvesenModell.antallSitteplasser(o);
   const varerommetUtMm = Math.round(vegvesenModell.geometri.d * 1000) + 'mm';
   // Varerommets lengde FØR ombygging skal alltid vises som bare "-" (bekreftet eksplisitt
@@ -853,7 +852,7 @@ async function genFabrikantattestPDF(o, endringP, endringVogntog, egenvektUt) {
   let endrRader = [
     ['Egenvekt', vegvesenFmtKg(o.egenvektCoc||0)+'kg', vegvesenFmtKg(egenvektUt)+'kg', 'Vektfordelingsskjema', 'Telemark Salmakerverksted'],
     ['Tillatt totalvekt', vegvesenFmtKg(innTotalvekt)+'kg', vegvesenFmtKg(endringP)+'kg', 'Egenerklæring', 'Telemark Salmakerverksted'],
-    ['Tillatt vogntogvekt', vegvesenFmtKg(innVogntog)+'kg', vegvesenFmtKg(endringVogntog)+'kg', 'Egenerklæring', 'Telemark Salmakerverksted'],
+    fabrikantattestVogntogRad(o, endringVogntog),
     ['Karosserikode', 'AC', 'BB', 'Egenerklæring', 'Telemark Salmakerverksted'],
     ['Antall sitteplasser', sitteplasser.inn, sitteplasser.ut, 'Egenerklæring', 'Telemark Salmakerverksted'],
     ['Varerommets lengde', varerommetInnMm, varerommetUtMm, 'Egenerklæring', 'Telemark Salmakerverksted']
@@ -1097,6 +1096,19 @@ async function genKjoretoylistePDF(flate, primaer, medlemmer) {
   return pdfDoc.save();
 }
 
+// «-» i Vekter → Vogntog → Ved ankomst betyr at bilen aldri kan ha hengerfeste, så vogntogvekt er ikke aktuelt
+// (Henrik 2026-12-10). Da regnes ingen Endring ut (tall('-') ville gitt 0 og et regnet minustall), og
+// Fabrikantattesten viser «-» i Inn og Ut, samme konvensjon som «Varerommets lengde» Inn.
+function vogntogIkkeAktuelt(o) {
+  return String(o?.vekter?.vogntog?.a ?? '').trim() === '-';
+}
+// Raden «Tillatt vogntogvekt» i Fabrikantattestens «Andre endringer». Sjekker kildefeltet selv, ikke bare endringVogntog.
+function fabrikantattestVogntogRad(o, endringVogntog) {
+  if (vogntogIkkeAktuelt(o)) return ['Tillatt vogntogvekt', '-', '-', 'Egenerklæring', 'Telemark Salmakerverksted'];
+  const innVogntog = parseFloat(String(o.vekter?.vogntog?.a||'').replace(',','.')) || 0;
+  return ['Tillatt vogntogvekt', vegvesenFmtKg(innVogntog)+'kg', vegvesenFmtKg(endringVogntog)+'kg', 'Egenerklæring', 'Telemark Salmakerverksted'];
+}
+
 // ── Vektberegning + Endring-oppdatering ─────────────────────────────────────
 // Kjører jevnt-fordelt-last-beregningen (P/P1/P2 fra Vekter->Ved ankomst,
 // M/M1/M2 fra Vekter->Før visning), justerer totalvekt ned til den blir gyldig hvis
@@ -1115,7 +1127,7 @@ async function vegvesenBeregnOgSettEndring(o) {
 
   const justertP = finnJustertTotalvekt(P, P1, P2, M, M1, M2, geometri);
   const delta = P - justertP;
-  const justertVogntog = vogntogVedAnkomst - delta;
+  const justertVogntog = vogntogIkkeAktuelt(o) ? '-' : vogntogVedAnkomst - delta;
   const beregning = beregnVektfordeling(justertP, P1, P2, M, M1, M2, geometri);
 
   o.vekter.totalvekt.e = String(justertP);

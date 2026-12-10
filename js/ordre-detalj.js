@@ -361,10 +361,13 @@ function buildOrdreDetail() {
           ${[['totalvekt','Totalvekt'],['vogntog','Vogntog'],['foraksel','Foraksel'],['bakaksel','Bakaksel']].map(([k,lbl],i)=>{
             const rod = ['totalvekt','vogntog'].includes(k) && o.vekter[k].e && o.vekter[k].a && o.vekter[k].e !== o.vekter[k].a;
             const vektInputStil = "font-family:ui-monospace,'SF Mono',Menlo,monospace;text-align:right;";
+            // Vogntog kan stå som «-» når bilen aldri kan ha hengerfeste (Henrik 2026-12-10). inputmode="decimal" gir et rent tallastatur
+            // uten bindestrek på nettbrett/telefon, så Vogntog-raden (Ved ankomst og Endring) får vanlig tastatur og et mønster som også godtar «-».
+            const vektTastatur = k==='vogntog' ? 'pattern="-|[0-9]*[.,]?[0-9]*"' : 'inputmode="decimal" pattern="[0-9]*[.,]?[0-9]*"';
             return `<tr>
               <td class="small muted" style="padding:6px 8px;white-space:nowrap">${lbl}</td>
-              <td><input value="${o.vekter[k].a}" inputmode="decimal" pattern="[0-9]*[.,]?[0-9]*" onkeydown="vektEnter(event,${i},'a')" onchange="sv('${o.id}','${k}','a',this.value)" style="${vektInputStil}"></td>
-              <td><input value="${o.vekter[k].e}" inputmode="decimal" pattern="[0-9]*[.,]?[0-9]*" onkeydown="vektEnter(event,${i},'e')" onchange="sv('${o.id}','${k}','e',this.value)" style="${vektInputStil}${rod?'color:#ef4444;border-color:#ef4444':''}"></td>
+              <td><input value="${o.vekter[k].a}" ${vektTastatur} onkeydown="vektEnter(event,${i},'a')" onchange="sv('${o.id}','${k}','a',this.value)" style="${vektInputStil}"></td>
+              <td><input value="${o.vekter[k].e}" ${vektTastatur} onkeydown="vektEnter(event,${i},'e')" onchange="sv('${o.id}','${k}','e',this.value)" style="${vektInputStil}${rod?'color:#ef4444;border-color:#ef4444':''}"></td>
               <td>${k==='vogntog' ? '<span class="small muted">–</span>' : `<input value="${o.vekter[k].v}" inputmode="decimal" pattern="[0-9]*[.,]?[0-9]*" onkeydown="vektEnter(event,${i},'v')" onchange="sv('${o.id}','${k}','v',this.value)" style="${vektInputStil}">`}</td>
             </tr>`;
           }).join('')}

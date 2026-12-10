@@ -466,6 +466,14 @@ produksjonsdatabasen: **4-gangersgrensen talte 0 for ALLE ansatte, uansett fakti
   `sw.js` CACHE v126. **Ikke testet i en innlogget nettleser** (admin-skjemaets egenmeldingsrad er
   ikke lagt inn på nytt live) - bare backfillen (se over) er kjørt direkte mot produksjonen.
 
+## Vogntog «-»: bil som aldri kan ha hengerfeste (2026-12-10, gren `henger/vogntog-ikke-aktuelt`, IKKE utrullet)
+
+Henrik: noen biler kan verken ha eller få hengerfeste, og da skal Vekter → Vogntog kunne stå som «-» (ikke aktuelt), ikke tomt (tomt = ikke veid ennå).
+- **Feltet** (`buildOrdreDetail`, `js/ordre-detalj.js`, kortet «Vekter (kg)»): Vogntog-radens «Ved ankomst» og «Endring» har ikke lenger `inputmode="decimal"` (ga rent tallastatur uten bindestrek på nettbrett/telefon) og har `pattern="-|[0-9]*[.,]?[0-9]*"`. De andre radene er uendret. `sv()` lagrer strengen som før; ingen snarveiknapp.
+- **Beregningen** (`vegvesenBeregnOgSettEndring`, `js/vegvesen-dokumenter.js`): står `vogntog.a` som «-» (trimmet, `vogntogIkkeAktuelt(o)`), skrives `vogntog.e = '-'` og `justertVogntog` returneres som strengen «-» (før ga `tall('-')` = 0 et regnet minustall). Totalvekt og aksler er urørt.
+- **Fabrikantattesten** (`fabrikantattestVogntogRad`, brukt i `genFabrikantattestPDF`): «Tillatt vogntogvekt» viser «-» i Inn og Ut når kildefeltet er «-», samme konvensjon som «Varerommets lengde» Inn. Rextons `andreEndringerBruktEkskluder` er uendret.
+- Ingen databaseendring. PDF-rapporten (`genPDF`) og `oppdaterVektFarge` leser feltene som tekst og trenger ingen endring. `sw.js` CACHE v133. Vakt: describe «Vogntog markert «-»» i `test/vegvesen-dokumenter.test.js` (kalibrert: 4 av 6 feiler mot koden fra før; de 2 andre vokter at tall og tomt felt regnes som før), og referansen `test/fixtures/kun-visning-referanse-vanlig.json` er endret for hånd bare på de 10 Vogntog-feltene. **Ikke sett** i en innlogget nettleser, ikke prøvd hvilket tastatur et ekte nettbrett/iPhone viser, og ingen ekte Fabrikantattest-PDF er generert med «-».
+
 ## Timesats og frosset effektiv ordretid (2026-11-12, s09-020)
 
 Henrik («ja legg det til», 2026-11-04): «Bil-effektivitet»-badgen (ordredetaljen, admin-only) skal fryses når bilen er Hentet, og brukt tid skal kunne vises som en kostnad.
