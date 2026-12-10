@@ -924,8 +924,9 @@ function rapportNaviger(dir) {
 }
 
 // Ordrene som telles i Ordrerapport og den detaljerte rapporten. «Kun ekstrautstyr» (Henrik 2026-11-19) er ikke en bil som er bygget om, så den holdes utenfor
-// (som Bil-effektivitet). Inline-sjekk, ikke erKunEkstrautstyr(): filen lastes alene i enkelte tester.
-function rapportOrdrer() { return (S.ordrer||[]).filter(o => o.kunEkstrautstyr !== true); }
+// (som Bil-effektivitet). Leveranser (2026-12-10, Henrik: «hold dem helt utenfor») er heller ikke en ombygging - de fikk Merke/Modell for at «Varer fra
+// lager» skal finne oppskrifter, ikke for å telle som produksjon av den modellen. Inline-sjekk, ikke erKunEkstrautstyr()/erLeveranse(): filen lastes alene i enkelte tester.
+function rapportOrdrer() { return (S.ordrer||[]).filter(o => o.kunEkstrautstyr !== true && o.ordretype !== 'leveranse'); }
 
 // Kjøres per hele kalenderår (rapportOffset er antall år tilbake fra i år), med de 12
 // månedene som stolper og en sammenligning mot forrige år (antall + vekst i %).
