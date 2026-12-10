@@ -1628,3 +1628,92 @@ describe('runde 2: dekningshull i flytt/dra og pakke-raden', () => {
     expect(stub.innerHTML).toContain(`fjernKolli('${o.id}',0)`);
   });
 });
+
+// ─── Merke og Modell på leveransen (2026-12-10, Henrik: «får ikke opp produkt.nr i varer fra lager for den finner ikke oppskrifter») ──────────────────────────────
+// «Varer fra lager» (renderOrdreLagerbruk/oppskriftMatcherOrdre i lager.js) finner oppskrifter på merke + modell, og leveransen hadde ingen slike felt.
+describe('Merke og Modell på leveransen (Varer fra lager)', () => {
+  const OPPSKRIFTER = [
+    { id: 'oppskrift_TEST1', navn: 'TEST Gulvplate EV9', type: 'ombygging', biltype: 'EV9', fikenProduktnummer: '', ingredienser: [] },
+    { id: 'oppskrift_TEST2', navn: 'TEST Kasse EV9', type: 'ekstra_utstyr', biltype: 'EV9', fikenProduktnummer: '', ingredienser: [] },
+    { id: 'oppskrift_TEST3', navn: 'TEST Matte Rexton', type: 'ekstra_utstyr', biltype: 'Rexton', fikenProduktnummer: '', ingredienser: [] },
+  ];
+  let lagret;
+  beforeEach(() => {
+    S.lagerOppskrifter = structuredClone(OPPSKRIFTER); S.lagervarer = []; S.lagerhistorikk = [];
+    lagret = []; sandbox.save = (id) => { lagret.push(id); };
+    sandbox.visToast = () => {}; sandbox.alert = () => {};
+  });
+  const detalj = (o) => { S.ordrer = [o]; app.settAktivOrdre(o.id); sandbox.buildOrdreDetail(); return sandbox.document.getElementById('ordreDetail').innerHTML; };
+  const lagerbruk = (o) => sandbox.document.getElementById('ordreLagerbruk_' + o.id).innerHTML;
+
+  it('detaljen har Merke og Modell mellom Kontaktperson og Merking, med forslag, og lagrer via sf() + oppdaterer «Varer fra lager»', () => {
+    const html = detalj(nyLeveranse());
+    expect(html).toContain('id="merkeInput_ord_TESTLEV1"');
+    expect(html).toContain('id="modellInput_ord_TESTLEV1"');
+    expect(html).toContain(`onchange="sf('ord_TESTLEV1','merke',this.value);renderOrdreLagerbruk()"`);
+    expect(html).toContain(`onchange="sf('ord_TESTLEV1','modell',this.value);renderOrdreLagerbruk()"`);
+    expect(html).toContain("renderModellForslag('merkeInput_ord_TESTLEV1','modellInput_ord_TESTLEV1','typeForslag_modell_ord_TESTLEV1')");
+    expect(html).toContain('id="typeForslag_merke_ord_TESTLEV1"'); expect(html).toContain('id="typeForslag_modell_ord_TESTLEV1"');
+    const i = (s) => html.indexOf(s);
+    expect(i('<label>Kontaktperson</label>')).toBeLessThan(i('<label>Merke</label>'));
+    expect(i('<label>Merke</label>')).toBeLessThan(i('<label>Modell</label>'));
+    expect(i('<label>Modell</label>')).toBeLessThan(i('<label>Merking</label>'));
+  });
+
+  it('ingen utstyrsmal, Type, Variant, Versjon eller Farge på en leveranse', () => {
+    const html = detalj(nyLeveranse());
+    expect(html).not.toContain('autoVelgUtstyrMal');
+    for (const f of ['typeInput_', 'variantInput_', 'versjonInput_', '<label>Farge</label>', '<label>Type</label>', '<label>Variant</label>']) expect(html).not.toContain(f);
+  });
+
+  it('verdiene escapes i feltene', () => {
+    const html = detalj(nyLeveranse({ merke: '"><img src=x>', modell: '<b>x</b>' }));
+    expect(html).not.toContain('<img src=x>'); expect(html).not.toContain('<b>x</b>');
+    expect(html).toContain('id="merkeInput_ord_TESTLEV1" value="&quot;>&lt;img src=x>"');
+    expect(html).toContain('id="modellInput_ord_TESTLEV1" value="&lt;b>x&lt;/b>"');
+  });
+
+  it('uten Merke/Modell viser «Varer fra lager» samme melding som før (ingen regresjon)', () => {
+    const o = nyLeveranse(); detalj(o);
+    expect(lagerbruk(o)).toContain('Fyll inn Merke og Modell på ordren for å se aktuelle oppskrifter.');
+    expect(lagerbruk(o)).not.toContain('TEST Kasse EV9');
+  });
+
+  it('en leveranse med Merke/Modell (fra databasen) viser oppskriftene som matcher, og bare dem', () => {
+    const o = nyLeveranse({ merke: 'KIA', modell: 'EV9' }); detalj(o);
+    const h = lagerbruk(o);
+    expect(h).toContain('TEST Gulvplate EV9'); expect(h).toContain('TEST Kasse EV9'); expect(h).not.toContain('TEST Matte Rexton');
+    expect(h).not.toContain('Fyll inn Merke og Modell');
+  });
+
+  it('fylles Merke og Modell inn i detaljen (sf), lagres de og «Varer fra lager» finner oppskriftene', () => {
+    const o = nyLeveranse(); detalj(o);
+    expect(sandbox.sf(o.id, 'merke', 'KIA')).toBe(true);
+    expect(sandbox.sf(o.id, 'modell', 'EV9')).toBe(true);
+    sandbox.renderOrdreLagerbruk();
+    expect(o.merke).toBe('KIA'); expect(o.modell).toBe('EV9');
+    expect(lagret).toEqual([o.id, o.id]);
+    expect(sandbox.ordreToDb(o)).toMatchObject({ merke: 'KIA', modell: 'EV9', ordretype: 'leveranse' });
+    expect(lagerbruk(o)).toContain('TEST Kasse EV9');
+  });
+
+  it('ukjent modell gir «Ingen oppskrift funnet», ikke Merke/Modell-meldingen', () => {
+    const o = nyLeveranse({ merke: 'TEST', modell: 'Finnesikke' }); detalj(o);
+    expect(lagerbruk(o)).toContain('Ingen oppskrift funnet for "TEST Finnesikke"');
+  });
+
+  it('å sette Merke/Modell på en leveranse fjerner aldri en ombyggingslinje lagt inn for hånd på fakturaen', () => {
+    const { db, kall } = lagDb(); app.settDb(db);
+    const o = nyLeveranse({ fiken_linjer: [{ id: 'fl_TEST1', produktnummer: '500', antall: 1 }] }); detalj(o);
+    sandbox.sf(o.id, 'merke', 'KIA'); sandbox.sf(o.id, 'modell', 'EV9');
+    expect(kall.filter((k) => k.rpc === 'oppdater_ordre_fiken_linje')).toEqual([]);
+    expect(o.fikenLinjer.map((l) => l.produktnummer)).toEqual(['500']);
+  });
+
+  it('en bil-ordre fjerner fortsatt ombyggingslinjen når ingen ombygging er huket av (sperren gjelder bare leveranser)', () => {
+    const { db, kall } = lagDb(); app.settDb(db);
+    const o = nyBil({ merke: 'KIA', modell: 'EV9', fiken_linjer: [{ id: 'fl_TEST1', produktnummer: '500', antall: 1 }] }); S.ordrer = [o];
+    sandbox.synkroniserOmbyggingFikenLinjer(o);
+    expect(kall.filter((k) => k.rpc === 'oppdater_ordre_fiken_linje').map((k) => k.args.p_produktnummer)).toEqual(['500']);
+  });
+});

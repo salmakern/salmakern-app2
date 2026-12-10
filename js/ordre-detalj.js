@@ -1680,6 +1680,9 @@ function synkroniserOmbyggingFikenLinjer(o) {
   // «Kun ekstrautstyr» (Henrik 2026-11-19): ingen ombygging. Et ombyggingsflagg kan likevel komme fra en flåte (leggOrdreIFlate/synkroniserFraPrimaer setter nyttKjoretoy),
   // og da skal ombyggingslinjen aldri havne på fakturaen til en kun-ordre.
   if (o.kunEkstrautstyr === true) return;
+  // En leveranse har ingen Ombygging-bokser (buildOrdreDetail hopper over dette kallet for den), men sf() kaller det når Merke/Modell endres, og
+  // leveransen fikk Merke/Modell 2026-12-10 (for «Varer fra lager»). Uten sperren kunne en ombyggingslinje lagt inn for hånd på leveransens faktura fjernes.
+  if (o.ordretype === 'leveranse') return; // inline (ikke erLeveranse): funksjonen lastes alene i enkelte tester
   const erOmbyggingValgt = !!(o.ombygging.nyttKjoretoy || o.ombygging.bruktKjoretoy);
   const kan = kanoniskMerkeModell(o);
   const modell = finnFikenOmbyggingModell(kan.merke, kan.modell, o.portalModellSlug);

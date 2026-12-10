@@ -651,6 +651,21 @@ function buildLeveranseDetail(o) {
               onfocus="visFeltDropdown('typeForslag_eier_${o.id}')" onblur="skjulFeltDropdown(document.getElementById('typeForslag_eier_${o.id}'))">
             <div id="typeForslag_eier_${o.id}" class="felt-dropdown">${feltForslagHTML('eierInput_' + o.id, kontaktpersonKontakterForslag(o.kunde))}</div>
           </div>
+          <div class="felt-wrap">
+            <label>Merke</label>
+            <input id="merkeInput_${o.id}" value="${esc(o.merke || '')}" autocomplete="off"
+              oninput="renderModellForslag('merkeInput_${o.id}','modellInput_${o.id}','typeForslag_modell_${o.id}')"
+              onchange="sf('${o.id}','merke',this.value);renderOrdreLagerbruk()"
+              onfocus="visFeltDropdown('typeForslag_merke_${o.id}')" onblur="skjulFeltDropdown(document.getElementById('typeForslag_merke_${o.id}'))">
+            <div id="typeForslag_merke_${o.id}" class="felt-dropdown">${feltForslagHTML('merkeInput_' + o.id, merkeForslag())}</div>
+          </div>
+          <div class="felt-wrap">
+            <label>Modell</label>
+            <input id="modellInput_${o.id}" value="${esc(o.modell || '')}" autocomplete="off"
+              onchange="sf('${o.id}','modell',this.value);renderOrdreLagerbruk()"
+              onfocus="visFeltDropdown('typeForslag_modell_${o.id}')" onblur="skjulFeltDropdown(document.getElementById('typeForslag_modell_${o.id}'))">
+            <div id="typeForslag_modell_${o.id}" class="felt-dropdown">${feltForslagHTML('modellInput_' + o.id, modellForslag(o.merke))}</div>
+          </div>
           <div><label>Merking</label><input value="${esc(l.merking)}" placeholder="F.eks. kundens ordrenr eller en beskrivelse" autocomplete="off" onchange="sfLev('${o.id}','merking',this.value)"></div>
           <div><label>Reg.nr</label><input value="${esc(o.regnr || '')}" autocomplete="off" oninput="this.value=this.value.toUpperCase().replace(/[^A-Z0-9]/g,'')" onchange="sf('${o.id}','regnr',this.value)"></div>
           <div style="grid-column:1/-1"><label>Chassis-nr (17 tegn)</label><input value="${esc(o.chassis || '')}" maxlength="17" autocomplete="off" onchange="sf('${o.id}','chassis',this.value)"></div>
