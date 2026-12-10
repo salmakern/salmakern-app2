@@ -35,7 +35,7 @@ const OPPSKRIFTER = [
 
 let fake;
 beforeEach(() => {
-  sandbox.erNyProduktliste = (o) => !!o && o.ordretype !== 'leveranse'; // porten «på» for testene (PRODUKTLISTE_FRA er null i koden)
+  sandbox.erNyProduktliste = (o) => !!o; // porten «på» for alle ordretyper i testene (datoporten og leveranser testes i «porten» med EKTE_GATE)
   sandbox.visToast = () => {};
   sandbox.logChange = () => {};
   S.portalProdukter = PRODUKTER.map((p) => ({ ...p }));
@@ -59,13 +59,25 @@ const bil = (over = {}) => {
 const nr = (rader) => rader.filter((r) => !r.fjernet).map((r) => r.nr);
 
 describe('porten', () => {
-  it('slått på 2026-11-17T17:20:53Z: ordrer fra før beholder avkrysningen, nye får lista, leveranser aldri', () => {
+  it('slått på 2026-11-17T17:20:53Z: ordrer fra før beholder avkrysningen, nye får lista, også leveranser (10.12.2026)', () => {
     expect(sandbox.PRODUKTLISTE_FRA ?? app.kjor('PRODUKTLISTE_FRA')).toBe('2026-11-17T17:20:53Z');
     expect(EKTE_GATE(bil({ created_at: '2026-11-17T08:00:00Z' }))).toBe(false);
     expect(EKTE_GATE(bil({ created_at: '2026-11-18T08:00:00Z' }))).toBe(true);
-    expect(EKTE_GATE(bil({ created_at: '2026-11-18T08:00:00Z', ordretype: 'leveranse', leveranse: { merking: 'TEST' } }))).toBe(false);
+    expect(EKTE_GATE(bil({ created_at: '2026-11-18T08:00:00Z', ordretype: 'leveranse', leveranse: { merking: 'TEST' } }))).toBe(true);
     // Nettopp laget i appen (ingen created_at ennå): tidspunktet i id-en avgjør.
     const ny = bil(); ny.createdAt = ''; ny.id = 'ord_' + (Date.parse('2026-11-17T17:20:53Z') + 60000);
+    expect(EKTE_GATE(ny)).toBe(true);
+    ny.id = 'ord_' + (Date.parse('2026-11-17T17:20:53Z') - 60000);
+    expect(EKTE_GATE(ny)).toBe(false);
+  });
+  it('leveranser følger samme datoport: før PRODUKTLISTE_FRA gamle avkrysningen, etter «Skal på bilen» (også ut fra id-en)', () => {
+    const lev = (over) => bil({ ordretype: 'leveranse', leveranse: { merking: 'TEST' }, ...over });
+    expect(sandbox.erLeveranse(lev({ created_at: '2026-11-17T08:00:00Z' }))).toBe(true);
+    expect(EKTE_GATE(lev({ created_at: '2026-11-17T08:00:00Z' }))).toBe(false);
+    expect(EKTE_GATE(lev({ created_at: '2026-11-17T17:20:52Z' }))).toBe(false);
+    expect(EKTE_GATE(lev({ created_at: '2026-11-17T17:20:53Z' }))).toBe(true);
+    expect(EKTE_GATE(lev({ created_at: '2026-12-10T08:34:57Z' }))).toBe(true);
+    const ny = lev(); ny.createdAt = ''; ny.id = 'ord_' + (Date.parse('2026-11-17T17:20:53Z') + 60000);
     expect(EKTE_GATE(ny)).toBe(true);
     ny.id = 'ord_' + (Date.parse('2026-11-17T17:20:53Z') - 60000);
     expect(EKTE_GATE(ny)).toBe(false);
@@ -1182,7 +1194,7 @@ describe('«Skal ha etter visning» følger «Skal på bilen»', () => {
     expect(sandbox.document.getElementById('skalHaInput_' + o.id).value).toBe('Takluke');
   });
 
-  it('en LEVERANSE og en GAMMEL ordre (fra før PRODUKTLISTE_FRA) røres ikke (via synkProduktliste, den ekte inngangen)', async () => {
+  it('en GAMMEL ordre eller leveranse (fra før PRODUKTLISTE_FRA) røres ikke, en ny leveranse følger lista (via synkProduktliste, den ekte inngangen)', async () => {
     // Kontroll: med porten «på» ville samme gamle ordre fått Takluke (beviser at testen under faktisk avhenger av porten).
     const kontroll = bil({ ...medTakluke(), created_at: '2026-11-10T08:00:00Z', utstyr: { skalHa: 'Gammel tekst' } });
     await synk(kontroll);
@@ -1193,11 +1205,17 @@ describe('«Skal ha etter visning» følger «Skal på bilen»', () => {
     await synk(gammel);
     expect(skalHa(gammel)).toBe('Gammel tekst');
     expect(gammel.utstyr).not.toHaveProperty('skalHaAuto');
+    const gammelLev = bil({ ordretype: 'leveranse', leveranse: { merking: 'TEST' }, created_at: '2026-11-10T08:00:00Z', utstyr: { skalHa: '' }, produkt_rettelser: [rett('legg_til', '501', { navn: 'Takluke' })] });
+    await synk(gammelLev);
+    expect(skalHa(gammelLev)).toBe('');
+    expect(gammelLev.utstyr).not.toHaveProperty('skalHaAuto');
+    expect(kall.length).toBe(0);
+    // Leveranse etter porten (10.12.2026): «Skal ha etter visning» synkes som for en bil, uten eget unntak.
     const lev = bil({ ordretype: 'leveranse', leveranse: { merking: 'TEST' }, utstyr: { skalHa: '' }, produkt_rettelser: [rett('legg_til', '501', { navn: 'Takluke' })] });
     await synk(lev);
-    expect(skalHa(lev)).toBe('');
-    expect(lev.utstyr).not.toHaveProperty('skalHaAuto');
-    expect(kall.length).toBe(0);
+    expect(skalHa(lev)).toBe('Takluke');
+    expect(lev.utstyr.skalHaAuto).toEqual(['Takluke']);
+    expect(kall.length).toBe(1);
   });
 
   it('skriver med en målrettet update av bare `utstyr` på riktig ordre, markert i ignorerRealtimeFor, aldri save()', async () => {
@@ -1407,5 +1425,104 @@ describe('«Skal ha»-skrivingen koordineres med save()-køen (ingen gammel utst
     expect(o.utstyr.skalHa).toBe('Skrevet nå\nHeldekkende gulv');
     expect(dbRad.utstyr.skalHa).toBe('Skrevet nå\nHeldekkende gulv');
     expect(dbRad.utstyr.skalHaAuto).toEqual(['Heldekkende gulv']);
+  });
+});
+
+// Leveranser (ordretype 'leveranse', Henrik 10.12.2026: «Bytt likevel, du registrerer manglende produkter i portalen etterpå») bruker «Skal på bilen».
+// En leveranse har aldri Ombygging-kortet eller «Har ved ankomst», og dbToOrdre gir standardverdiene: lista starter tom og fylles med «+ Legg til
+// utstyr»/«Rett». Leveransens status er aldri «På vei», så den regnes som ankommet (delene trekkes med en gang).
+describe('leveranse bruker Skal på bilen', () => {
+  const lev = (over = {}) => bil({ ordretype: 'leveranse', ordre_status: 'under_arbeid', leveranse: { merking: 'TEST leveranse' }, ...over });
+  beforeEach(() => {
+    S.lagerOppskrifter = [...OPPSKRIFTER.map((r) => ({ ...r })), { ...DOR }];
+    S.lagervarer.push({ id: 'vare_T4', navn: 'TEST Dørbeskytter', antall: 10, enhet: 'stk' });
+  });
+  afterEach(() => { sandbox.skalPaaBilenLukkSok(); });
+
+  it('en ny leveranse slik databasen gir den: tom liste (ingen ombygging-, sjekkliste- eller deler-rad), ingen varsler, ingen 180-spørsmål', () => {
+    const o = lev();
+    expect(sandbox.erLeveranse(o)).toBe(true);
+    expect(o.ombygging).toEqual({ nyttKjoretoy: false, bruktKjoretoy: false, lafinto: false, personbil: false }); // dbToOrdre sin standard
+    expect(o.utstyrSjekkliste).toEqual([]);
+    expect(sandbox.beregnSkalPaaBilen(o)).toMatchObject({ rader: [], varsler: [], bestilt: false, spm180: null });
+    // Slik produksjonen faktisk har raden (ombygging lagret med alle fire false, tom sjekkliste): fortsatt tom.
+    const somIProd = lev({ ombygging: { nyttKjoretoy: false, bruktKjoretoy: false, lafinto: false, personbil: false }, utstyr_sjekkliste: [] });
+    expect(sandbox.beregnSkalPaaBilen(somIProd).rader).toEqual([]);
+    const html = sandbox.skalPaaBilenHTML(o);
+    expect(html).toContain('Ingenting valgt ennå. Legg til utstyret med «+ Legg til utstyr».');
+    expect(html).not.toContain('Huk av Nytt/Brukt');
+    expect(html).not.toContain('Delene trekkes fra lageret når bilen settes til'); // under_arbeid regnes som ankommet
+  });
+
+  it('tomheten er en datatilstand, ikke en kodegaranti: beregnSkalPaaBilen har ingen egen leveranse-sjekk og leser o.ombygging/sjekklista som for en bil', () => {
+    // Kan ikke skje i appen (leveransen har ingen Ombygging-boks eller sjekkliste, og 0 av 3 leveranser i produksjonen hadde noe der 10.12.2026),
+    // men testen viser hva koden faktisk gjør, så ingen tror noe annet.
+    const o = lev({ ombygging: { nyttKjoretoy: true }, utstyr_sjekkliste: [{ punkt: 'Panorama glasstak', ok: true }] });
+    expect(nr(sandbox.beregnSkalPaaBilen(o).rader)).toEqual(['500', '501']);
+  });
+
+  it('«+ Legg til utstyr» (legg_til): én rad med oppskrift, fakturalinje, og delene trekkes med en gang (leveransen regnes som ankommet)', async () => {
+    const o = lev({ produkt_rettelser: [rett('legg_til', '501', { navn: 'Takluke' })] });
+    const { rader } = sandbox.beregnSkalPaaBilen(o);
+    expect(rader).toHaveLength(1);
+    expect(rader[0]).toMatchObject({ nr: '501', navn: 'Takluke', kilde: 'manuell', fjernet: false, rolle: null });
+    expect(rader[0].oppskrift.id).toBe('opp_501');
+    trekkSvar();
+    await sandbox.synkProduktliste(o);
+    expect(rpcKall('oppdater_ordre_fiken_linje').map((k) => [k.args.p_produktnummer, !!k.args.p_linje])).toEqual([['501', true]]);
+    expect(rpcKall('lager_trekk_oppskrift').map((k) => [k.args.p_ordre_id, k.args.p_oppskrift_id])).toEqual([[o.id, 'opp_501']]);
+    expect(S.lagerhistorikk.filter((h) => h.ordreId === o.id && h.oppskriftId === 'opp_501')).toHaveLength(1);
+    fake.rpc.length = 0;
+    await sandbox.synkProduktliste(o);
+    expect(rpcKall('lager_trekk_oppskrift')).toEqual([]); // ikke dobbelt
+  });
+
+  it('«Rett → Fjern» etter trekk: delene legges tilbake bare ved en bevisst handling, og fakturalinjen fjernes', async () => {
+    const o = lev({ produkt_rettelser: [rett('legg_til', '501', { navn: 'Takluke' }), rett('fjern', '501')], fiken_linjer: [{ produktnummer: '501', antall: 1 }] });
+    S.lagerhistorikk = [{ id: 'h1', vareId: 'vare_T3', endring: -2, ordreId: o.id, oppskriftId: 'opp_501', batchId: 'b1' }];
+    await sandbox.synkProduktliste(o);
+    expect(rpcKall('lager_angre_oppskrift_trekk')).toEqual([]);
+    expect(rpcKall('oppdater_ordre_fiken_linje').map((k) => [k.args.p_produktnummer, k.args.p_linje])).toEqual([['501', null]]);
+    await sandbox.synkProduktliste(o, { tillatAngre: true });
+    expect(rpcKall('lager_angre_oppskrift_trekk').map((k) => k.args.p_oppskrift_id)).toEqual(['opp_501']);
+  });
+
+  it('en «velges når»-fakturalinje lagt på for hånd uten rad fjernes ikke på en leveranse (ingen sjekkliste), men på en bil', async () => {
+    const o = lev({ fiken_linjer: [{ produktnummer: '501', antall: 1 }] });
+    await sandbox.synkProduktliste(o);
+    expect(rpcKall('oppdater_ordre_fiken_linje')).toEqual([]);
+    // Kontroll: samme data på en bil fjerner linjen (sjekklista styrer der).
+    const b = bil({ fiken_linjer: [{ produktnummer: '501', antall: 1 }] });
+    await sandbox.synkProduktliste(b);
+    expect(rpcKall('oppdater_ordre_fiken_linje').map((k) => [k.args.p_produktnummer, k.args.p_linje])).toEqual([['501', null]]);
+  });
+
+  it('KIA EV9: ingen 180-spørsmål og ingen dørbeskyttere på en leveranse (ingen rad får rolle ombygging), også med et produkt lagt til', async () => {
+    for (const o of [lev(), lev({ produkt_rettelser: [rett('legg_til', '503', { navn: 'Heldekkende gulv' })] })]) {
+      expect(sandbox.produktlisteModell(o).slug).toBe('kia-ev9');
+      expect(sandbox.ev9DorbeskytterOppskrift(o)?.id).toBe(DOR.id); // oppskriften finnes og passer: det er regelen som sier nei
+      const { rader, spm180 } = sandbox.beregnSkalPaaBilen(o);
+      expect(spm180).toBeNull();
+      expect(rader.filter((r) => r.kilde === 'deler')).toEqual([]);
+      expect(rader.some((r) => r.rolle === 'ombygging')).toBe(false);
+      const html = sandbox.skalPaaBilenHTML(o);
+      expect(html).not.toContain('Er dette en 180-bil');
+      expect(html).not.toContain('180 graders stoler:');
+      expect(html).not.toContain('Kun deler, ingen fakturalinje');
+      trekkSvar();
+      await sandbox.synkProduktliste(o);
+      expect(rpcKall('lager_trekk_oppskrift').map((k) => k.args.p_oppskrift_id)).not.toContain(DOR.id);
+      fake.rpc.length = 0;
+    }
+    // Kontroll: samme oppsett som bil med ombygging gir både spørsmålet og dørbeskyttere.
+    const kontroll = sandbox.beregnSkalPaaBilen(ombygg());
+    expect(kontroll.spm180).not.toBeNull();
+    expect(kontroll.rader.some((r) => r.kilde === 'deler')).toBe(true);
+  });
+
+  it('dørbeskyttere kan fortsatt legges til for hånd på en EV9-leveranse (bevisst handling)', () => {
+    const o = lev({ produkt_rettelser: [rett('legg_til', DOR.id, { navn: 'Dørbeskyttere' })] });
+    const rad = sandbox.beregnSkalPaaBilen(o).rader.find((r) => r.kilde === 'deler');
+    expect(rad).toMatchObject({ nr: DOR.id, manuell: true, fjernet: false });
   });
 });

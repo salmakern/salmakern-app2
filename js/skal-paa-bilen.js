@@ -14,6 +14,20 @@
 //  * Lager trekkes ved ankomst (status forbi «På vei») via lager_trekk_oppskrift (idempotent per ordre+oppskrift), aldri når sjekklista
 //    fylles ut før ankomst. Rettes noe etter ankomst, trekkes/legges delene tilbake med en gang.
 //  * Gjelder bare ordrer opprettet etter PRODUKTLISTE_FRA. Eldre ordrer beholder dagens avkrysning (renderOrdreLagerbruk i lager.js).
+//  * Leveranser (ordretype 'leveranse', Henrik 10.12.2026: «Bytt likevel, du registrerer manglende produkter i portalen etterpå») bruker lista
+//    på samme vilkår som biler: samme dato-port, så en leveranse opprettet før PRODUKTLISTE_FRA beholder avkrysningen. En leveranse har ALDRI
+//    Ombygging-kortet (Nytt/Brukt/Lafinto/Personbil) eller «Har ved ankomst»-sjekklista (de finnes bare i bil-detaljen), og dbToOrdre (core.js)
+//    gir hver ordre trygge standardverdier (ombygging med alle fire false, utstyrSjekkliste []). I praksis får en leveranse derfor aldri en
+//    automatisk ombyggingsrad eller et sjekkliste-treff: lista starter alltid TOM og fylles bare med «+ Legg til utstyr» og «Rett». Det er bevisst
+//    (ombygging/sjekkliste gir ingen mening for en leveranse). NB: beregnSkalPaaBilen har ingen egen leveranse-sjekk; den leser o.ombygging og
+//    o.utstyrSjekkliste som for en bil, og at de er tomme for en leveranse er en datatilstand (bekreftet i produksjonen 10.12: 0 av 3 leveranser
+//    har noe der), ikke en kodegaranti. «+ Legg til utstyr» søker bare i portalens produktkatalog (S.portalProdukter) for leveransens merke/modell.
+//    Leveranser har status Under arbeid/Klar til sending/Sendt, aldri «På vei», så erAnkommet er alltid sann: delene trekkes med en gang et
+//    produkt legges til (som den gamle avkrysningen).
+//    EV9-reglene under (180-spørsmålet og dørbeskyttere) krever begge en aktiv rad med rolle 'ombygging', så de gjør ingenting for en leveranse
+//    uten egen sjekk. «Skal ha etter visning» (synkSkalHaFraProduktliste) skriver o.utstyr.skalHa også for en leveranse: leveranse-detaljen viser
+//    ikke feltet, men Arkiv-lista og søket i Ordre-lista/Oversikt leser det for alle ordretyper (eksisterende oppførsel), så det er ingen feil.
+//    Som for «kun ekstrautstyr» fjerner synkProduktliste aldri en fakturalinje for et «velges når»-produkt på en leveranse (sjekklista finnes ikke).
 //  * KIA EV9 (Henrik 18.11): (A) et spørsmål «180 eller ikke?» i kortet når bestillingen ikke avgjør det (svaret er en vanlig rettelse på 502),
 //    og (B) «Dørbeskyttere» (en ombygging-oppskrift uten produktnummer: bare deler, ingen fakturalinje) følger med så lenge ordren ikke har
 //    noe ekstra utstyr (ikke på en «kun ekstrautstyr»-ordre, og ikke når portalens produktliste ikke er lastet). Raden har kilde 'deler' og
@@ -25,7 +39,7 @@
 const PRODUKTLISTE_FRA = '2026-11-17T17:20:53Z';
 
 function erNyProduktliste(o) {
-  if (!o || !PRODUKTLISTE_FRA || (typeof erLeveranse === 'function' && erLeveranse(o))) return false;
+  if (!o || !PRODUKTLISTE_FRA) return false;
   // En ordre som nettopp er laget i appen har ingen createdAt før den er lest fra databasen: da brukes tidspunktet i id-en (ord_<ms>).
   let t = Date.parse(o.createdAt || '');
   if (!Number.isFinite(t)) { const m = /^ord_(\d{12,14})/.exec(String(o.id || '')); t = m ? Number(m[1]) : NaN; }
@@ -406,7 +420,8 @@ async function synkProduktliste(o, { tillatAngre = false } = {}) {
   }
   // Ikke for «Kun ekstrautstyr»: sjekklista styrer ikke radene der, så en fakturalinje som en eldre sjekkliste-avkrysning la inn skal ikke fjernes stille (den står i
   // Fakturering, og fakturaSjekk sier fra hvis den ikke er på «Skal på bilen»).
-  if (!bestilt && o.kunEkstrautstyr !== true) {
+  // Heller ikke for en leveranse (10.12.2026): den har ingen sjekkliste, så en «velges når»-linje lagt på fakturaen for hånd skal stå.
+  if (!bestilt && o.kunEkstrautstyr !== true && !(typeof erLeveranse === 'function' && erLeveranse(o))) {
     for (const p of produkter) {
       if (p.nummer_status !== 'ok' || !(p.velges_nar || []).length) continue;
       if (!rader.some(r => r.nr === p.fiken_nummer && !r.fjernet)) await oppdaterFikenLinjeForOppskrift(p.fiken_nummer, false, o.id);
@@ -593,7 +608,7 @@ function skalPaaBilenHTML(o) {
     <div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><div class="card-title" style="margin:0">Skal på bilen</div>${bestilt ? pill(o.portalLinjer.some(l => l && l.kilde === 'epost') ? 'Fra e-post' : 'Fra portalen', 'bla') : ''}</div>
     ${spmHTML}
     ${varsler.map(v => `<div style="background:rgba(245,158,11,.1);border:1px solid rgba(245,158,11,.4);border-radius:12px;padding:8px 10px;font-size:12px;color:#fbbf24">⚠ ${esc(v)}</div>`).join('')}
-    ${rader.length ? rader.map(radHTML).join('') : (o.kunEkstrautstyr === true ? '<div class="small muted">Ingenting valgt ennå. Legg til utstyret med «+ Legg til utstyr».</div>' : '<div class="small muted">Ingenting valgt ennå. Huk av Nytt/Brukt kjøretøy, fyll ut «Har ved ankomst», eller legg til utstyr.</div>')}
+    ${rader.length ? rader.map(radHTML).join('') : (o.kunEkstrautstyr === true || (typeof erLeveranse === 'function' && erLeveranse(o)) ? '<div class="small muted">Ingenting valgt ennå. Legg til utstyret med «+ Legg til utstyr».</div>' : '<div class="small muted">Ingenting valgt ennå. Huk av Nytt/Brukt kjøretøy, fyll ut «Har ved ankomst», eller legg til utstyr.</div>')}
     ${sokHTML}
     ${ankommet ? '' : '<div class="small muted">Delene trekkes fra lageret når bilen settes til «Ikke påbegynt» (ankommet).</div>'}
   </div>`;
