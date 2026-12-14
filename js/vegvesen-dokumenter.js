@@ -82,13 +82,21 @@ function egenerklaeringAvsnittLandRover(chassis, merkeModell, erBruktKjoretoy) {
 // Mercedes-familien (Geländewagen/GLS) - generisk tekst uten klimakanal-setningen
 // (bekreftet bevisst av Henrik 2026-09-18: Mercedes-modellene har ingen slike
 // takkanaler å fjerne), gjengitt fra GLS/Geländewagen sine referansedokumenter.
-function egenerklaeringAvsnittMercedes(chassis, merkeModell, erBruktKjoretoy) {
+// Geländewagen (Henrik 2026-12-10/14, setning for setning mot originalen på serveren): bare
+// ANDRE seterad fjernes (bilen har 5 seter), «Dette teppe må fjernes», og «Bilen er veid uten
+// reservehjul.» som egen linje. Resten er lik GLS-teksten (Henriks valg: appens ordlyd).
+function egenerklaeringAvsnittMercedes(chassis, merkeModell, erBruktKjoretoy, gelandewagen) {
+  const seterad = gelandewagen
+    ? 'andre seterad, med tilhørende braketter og deksler, demontert og fjernet.'
+    : 'andre og tredje seteradene, med tilhørende braketter og deksler demontert og fjernet.';
+  const teppe = gelandewagen ? 'Dette teppe må fjernes' : 'Dette må fjernes';
   return vegvesenFjernMerkeplateSetning([
     `Ombyggingen gjelder en ${merkeModell}${vegvesenFlaateTekst(chassis)}, ${chassis}.`,
     'Telemark Salmakerverksted, påbyggerverksted 31067, bekrefter herved at ombyggingen av denne bilen tilfredsstiller de krav som er beskrevet i Bilforskriften. Det er ikke laget nye fester eller gjort inngrep i bilens karosseri ved monteringen av innredningen, da det her kun er tatt i bruk originale fester.',
-    'I forbindelse med ombygging av denne bilen blir andre og tredje seteradene, med tilhørende braketter og deksler demontert og fjernet. Sikkerhetsbelter blir løsnet i endefestene som er synlig i bilen, men selve belterullen blir stående. Så foldes beltestroppen sammen og en skumplast blir lagt rundt for å beskytte mot skader, og så legges disse bak sidepanelene. Deretter blir støttebraketter montert i gulvet, og disse blir festet ved bruk av originale skruer og i de originale festene i gulvet. Så monteres gulvplaten på disse brakettene med nagler. Skilleveggen blir montert i framkant av gulvplaten med skruer og nagler, og i egne braketter som festes i originale fester i taket.',
-    'Bilen er vist med taktrekk, men uten et uoriginalt teppe som legges løst inn etter godkjenning. Dette må fjernes dersom «statskassen» skal plasseres i bilen på et senere tidspunkt. Takbrakettenes mål kan kontrolleres på vedlagt tegning dersom det er mistanke om at det er gjort endinger på disse. Når vi fremviser denne bilen så bruker vi beskyttelser i hjørnene på «statskassen», og det er derfor viktig at det vises aktsomhet dersom denne skal plasseres på en senere kontroll slik at ikke taktrekket skades unødvendig.',
+    `I forbindelse med ombygging av denne bilen blir ${seterad} Sikkerhetsbelter blir løsnet i endefestene som er synlig i bilen, men selve belterullen blir stående. Så foldes beltestroppen sammen og en skumplast blir lagt rundt for å beskytte mot skader, og så legges disse bak sidepanelene. Deretter blir støttebraketter montert i gulvet, og disse blir festet ved bruk av originale skruer og i de originale festene i gulvet. Så monteres gulvplaten på disse brakettene med nagler. Skilleveggen blir montert i framkant av gulvplaten med skruer og nagler, og i egne braketter som festes i originale fester i taket.`,
+    `Bilen er vist med taktrekk, men uten et uoriginalt teppe som legges løst inn etter godkjenning. ${teppe} dersom «statskassen» skal plasseres i bilen på et senere tidspunkt. Takbrakettenes mål kan kontrolleres på vedlagt tegning dersom det er mistanke om at det er gjort endinger på disse. Når vi fremviser denne bilen så bruker vi beskyttelser i hjørnene på «statskassen», og det er derfor viktig at det vises aktsomhet dersom denne skal plasseres på en senere kontroll slik at ikke taktrekket skades unødvendig.`,
     'Beregning av jevnt fordelt last er gjort i henhold til direktiv 2021/535, Seksjon B.',
+    ...(gelandewagen ? ['Bilen er veid uten reservehjul.'] : []),
     'Bilen er merket med merkeplate for trinn 2 påbygger i henhold til direktiv 2021/535.',
     'Se vedlagt Fabrikantattest for dokumentasjon av krav og endringer gjort på kjøretøyet.',
     'All vedlagt dokumentasjon inkludert denne egenerklæringen er som forretningshemmeligheter å regne og skal ikke utleveres til andre aktører.'
@@ -99,19 +107,21 @@ function egenerklaeringAvsnittMercedes(chassis, merkeModell, erBruktKjoretoy) {
 // tredje), og et eget avsnitt om at original sete-/beltefester ikke er rørt slik at
 // bilen kan bygges tilbake til personbil senere) - gjengitt fra Rexton sitt eget
 // referansedokument, IKKE forenklet til en av de andre malene.
+// Brukt (Henrik 2026-12-10): originalen har «Dokumentasjon ligger vedlagt.» på plassen der
+// fabrikasjonsplate-setningen står på Nytt (etter setningen om jevnt fordelt last).
 function egenerklaeringAvsnittRexton(chassis, merkeModell, erBruktKjoretoy) {
-  return vegvesenFjernMerkeplateSetning([
+  return [
     `Ombyggingen gjelder en ${merkeModell}${vegvesenFlaateTekst(chassis)}, ${chassis}.`,
     'Telemark Salmakerverksted, påbyggerverksted nr. 31067, bekrefter herved at ombyggingen av denne bilen tilfredsstiller de krav som er beskrevet i Bilforskriften. Det er under ombyggingen til varebil klasse 2 av denne bilen blitt gjort et inngrep i bilens karosseri, se vedlagt dokumentasjon. Det er ikke laget nye fester eller gjort andre inngrep i bilens karosseri ved monteringen av den resterende innredningen, da det her kun er tatt i bruk originale fester.',
     'I forbindelse med den resterende ombygging av denne bilen blir andre seteraden med tilhørende braketter og deksler fjernet. Sikkerhetsbelter blir løsnet i endefestene som er synlig i bilen, men selve belterullen blir stående. Så foldes beltestroppen sammen og en skumplast blir lagt rundt for å beskytte mot skader, og så legges disse bak sidepanelene. Deretter blir støttebraketter montert i gulvet og disse blir festet ved bruk av originale skruer i de originale festene i gulvet, eller med montasje lim. Så monteres gulvplaten på disse brakettene med nagler. Skilleveggen blir montert i framkant av gulvplaten med skruer, og i egne takbraketter som festes i de originale festene til håndtakene i taket.',
     'Bilen er vist med taktrekk, men uten et uoriginalt teppe og en skumsats. Teppe og skumsatsen er lagt løst inn i bilen etter godkjenning, og disse må fjernes dersom «statskassen» skal plasseres i bilen på et senere tidspunkt. Takbrakettenes mål kan kontrolleres på vedlagt tegning dersom det er mistanke om at det er gjort endinger på disse. Når vi fremviser denne bilen så bruker vi beskyttelser i hjørnene på «statskassen», og det er derfor viktig at det vises aktsomhet dersom denne skal plasseres på en senere kontroll slik at ikke taktrekket skades unødvendig.',
     'Inngrepet på karosseriet er gjort av Star Bilskade, skadeverksted 02 nr. 4835. Dokumentasjonen på dette ligger vedlagt. Det er ikke airbager i 2. seteraden på denne bilen.',
     'Beregning av jevnt fordelt last er gjort i henhold til direktiv 2021/535, Section B.',
-    'Bilen er merket med fabrikasjonsplate for trinn 2 påbygger i henhold til direktiv 2021/535.',
+    erBruktKjoretoy ? 'Dokumentasjon ligger vedlagt.' : 'Bilen er merket med fabrikasjonsplate for trinn 2 påbygger i henhold til direktiv 2021/535.',
     'Se vedlagt Fabrikantattest for dokumentasjon av krav og endringer gjort på kjøretøyet.',
     'Det er ikke gjort endringer på de originale festene til setene og sikkerhetsbeltene, slik at endringen ikke påvirker ombyggingen tilbake til personbil på et senere tidspunkt.',
     'All vedlagt dokumentasjon inkludert denne egenerklæringen er som forretningshemmeligheter å regne og skal ikke utleveres til andre aktører.'
-  ], erBruktKjoretoy);
+  ];
 }
 
 // Delt mellom Land Rover Defender og Discovery 5 (bekreftet av Henrik 2026-09-23: "ja
@@ -270,7 +280,7 @@ const VEGVESEN_MODELLER = [
     ],
     saerligAnmerkning: null,
     antallSitteplasser: () => ({ inn: '5', ut: '2' }),
-    egenerklaering: (chassis, merkeModell, variant, erBrukt) => egenerklaeringAvsnittMercedes(chassis, merkeModell, erBrukt)
+    egenerklaering: (chassis, merkeModell, variant, erBrukt) => egenerklaeringAvsnittMercedes(chassis, merkeModell, erBrukt, true)
   },
   {
     match: /id\.?\s*buzz/i, navn: 'Volkswagen ID.Buzz',
@@ -290,9 +300,9 @@ const VEGVESEN_MODELLER = [
     // fulle standardmal som KIA/Mercedes i stedet for å gjenskape utkastet.
     saerligAnmerkning: null,
     antallSitteplasser: () => ({ inn: '7', ut: '2' }),
-    // Henrik 2026-09-18: bruk samme fulle "standard"-tekst som KIA EV9 (inkl.
-    // klimakanal-setningen) - ingen egen Panorama-variant for VW.
-    egenerklaering: (chassis, merkeModell, variant, erBrukt) => egenerklaeringAvsnitt('standard', chassis, merkeModell, erBrukt)
+    // Henrik 2026-12-10 (setning for setning mot originalen): egen ID. Buzz-tekst, se
+    // egenerklaeringAvsnittIdBuzz. Ingen egen Panorama-variant for VW (som før).
+    egenerklaering: (chassis, merkeModell, variant, erBrukt) => egenerklaeringAvsnittIdBuzz(chassis, merkeModell, erBrukt)
   },
   {
     // Lagt inn 2026-10-29 fra Henriks egne referansedokumenter for chassis
@@ -318,7 +328,9 @@ const VEGVESEN_MODELLER = [
     ],
     saerligAnmerkning: null,
     antallSitteplasser: () => ({ inn: '5', ut: '2' }),
-    egenerklaering: (chassis, merkeModell, variant, erBrukt) => egenerklaeringAvsnitt(variant, chassis, merkeModell, erBrukt)
+    // Henrik 2026-12-10/14: egen tekst, se egenerklaeringAvsnittLandCruiser250 (Hybrid og
+    // takluke leses fra «Har ved ankomst»-sjekklista).
+    egenerklaering: (chassis, merkeModell, variant, erBrukt, o) => egenerklaeringAvsnittLandCruiser250(chassis, merkeModell, erBrukt, landCruiser250Valg(o, variant))
   }
 ];
 function vegvesenFinnModell(merke, modell) {
@@ -468,6 +480,70 @@ function egenerklaeringAvsnitt(variant, chassis, merkeModell, erBruktKjoretoy) {
   ], erBruktKjoretoy);
 }
 
+// Felles setninger i standardmalen (ordrett som i egenerklaeringAvsnitt over), brukt av de
+// modell-egne tekstene under så de ikke kan drive fra hverandre.
+const EGENERKLAERING_BELTER_OG_GULV = 'Sikkerhetsbelter blir løsnet i endefestene som er synlig i bilen, men selve belterullen blir stående. Så foldes beltestroppen sammen og en skumplast blir lagt rundt for å beskytte mot skader, og så legges disse bak sidepanelene. Deretter blir støttebraketter montert i gulvet, og disse blir festet ved bruk av originale skruer og i de originale festene i gulvet. Så monteres gulvplatene på disse brakettene med nagler.';
+const EGENERKLAERING_TEPPE = 'Bilen er vist med taktrekk, men uten et uoriginalt teppe som legges løst inn etter godkjenning. Dette må fjernes dersom «statskassen» skal plasseres i bilen på et senere tidspunkt. Takbrakettenes mål kan kontrolleres på vedlagt tegning dersom det er mistanke om at det er gjort endinger på disse.';
+const EGENERKLAERING_STATSKASSEN = 'Når vi fremviser denne bilen så bruker vi beskyttelser i hjørnene på «statskassen», og det er derfor viktig at det vises aktsomhet dersom denne skal plasseres på en senere kontroll slik at ikke taktrekket skades unødvendig.';
+const EGENERKLAERING_APNING = 'Telemark Salmakerverksted, påbyggerverksted nr. 31067, bekrefter herved at ombyggingen av denne bilen tilfredsstiller de krav som er beskrevet i Bilforskriften, og at det ikke er laget nye fester eller gjort inngrep i bilens karosseri ved monteringen av innredningen, da det her kun er tatt i bruk originale fester.';
+const EGENERKLAERING_SLUTT = [
+  'Bilen er merket med merkeplate for trinn 2 påbygger i henhold til direktiv 2021/535.',
+  'Se vedlagt Fabrikantattest for dokumentasjon av krav og endringer gjort på kjøretøyet.',
+  'All vedlagt dokumentasjon inkludert denne egenerklæringen er som forretningshemmeligheter å regne og skal ikke utleveres til andre aktører.'
+];
+
+// VW ID. Buzz (Henrik 2026-12-10, setning for setning mot originalen på serveren): «andre og
+// eventuelt tredje seteradene» uten klimakanaler, «festene i taket» (ikke «til håndtakene»),
+// teppe-setningene som i standardmalen, men UTEN setningen «Når vi fremviser denne bilen …».
+function egenerklaeringAvsnittIdBuzz(chassis, merkeModell, erBruktKjoretoy) {
+  return vegvesenFjernMerkeplateSetning([
+    `Ombyggingen gjelder en ${merkeModell}${vegvesenFlaateTekst(chassis)}, ${chassis}.`,
+    EGENERKLAERING_APNING,
+    `I forbindelse med ombygging av denne bilen blir andre og eventuelt tredje seteradene med tilhørende braketter/deksler demontert og fjernet. ${EGENERKLAERING_BELTER_OG_GULV} Skilleveggen blir montert i framkant av gulvplaten med skruer, og i egne takbraketter som festes i de originale festene i taket.`,
+    EGENERKLAERING_TEPPE,
+    'Beregning av jevnt fordelt last er gjort i henhold til direktiv 2021/535, Seksjon B.',
+    ...EGENERKLAERING_SLUTT
+  ], erBruktKjoretoy);
+}
+
+// Toyota Land Cruiser 250 (Henrik 2026-12-10/14, setning for setning mot originalene på serveren):
+//  * «andre og eventuelt tredje seteradene … kanaler til klima i taket bak»; med takluke står i
+//    stedet originalens «kanaler til klima i taket, motorene til glasstak og sjalusi, og feste
+//    til taktrekk i bakkant av glasstaket» (originalen «Hybrid med takluke»).
+//  * Alle: setningene om sideairbagene, skilleveggens styrke og «ikke airbager i 2. seteraden»
+//    (fra «Varebil - Standard»; «uformet» der er rettet til «utformet»), og «Section B».
+//  * Hybrid: det er gjort et inngrep i karosseriet (Star Bilskade), så åpningen sier «andre
+//    inngrep» og «den resterende innredningen», og setningen om hvem som gjorde inngrepet er med.
+function egenerklaeringAvsnittLandCruiser250(chassis, merkeModell, erBruktKjoretoy, valg) {
+  const hybrid = !!(valg && valg.hybrid), takluke = !!(valg && valg.takluke);
+  const apning = hybrid
+    ? 'Telemark Salmakerverksted, påbyggerverksted nr. 31067, bekrefter herved at ombyggingen av denne bilen tilfredsstiller de krav som er beskrevet i Bilforskriften. Det er under ombyggingen til varebil klasse 2 av denne bilen blitt gjort et inngrep i bilens karosseri, se vedlagt dokumentasjon. Det er ikke laget nye fester eller gjort andre inngrep i bilens karosseri ved monteringen av den resterende innredningen, da det her kun er tatt i bruk originale fester.'
+    : EGENERKLAERING_APNING;
+  const demontering = takluke
+    ? ', kanaler til klima i taket, motorene til glasstak og sjalusi, og feste til taktrekk i bakkant av glasstaket demontert og fjernet.'
+    : ' og kanaler til klima i taket bak demontert og fjernet.';
+  return vegvesenFjernMerkeplateSetning([
+    `Ombyggingen gjelder en ${merkeModell}${vegvesenFlaateTekst(chassis)}, ${chassis}.`,
+    apning,
+    `I forbindelse med ombygging av denne bilen blir andre og eventuelt tredje seteradene med tilhørende braketter/deksler${demontering} ${EGENERKLAERING_BELTER_OG_GULV} Skilleveggen blir montert i framkant av gulvplaten med skruer, og i egne takbraketter som festes i de originale festene til håndtakene i taket.`,
+    `${EGENERKLAERING_TEPPE} ${EGENERKLAERING_STATSKASSEN}`,
+    ...(hybrid ? ['Inngrepet på karosseriet er gjort av Star Bilskade, skadeverksted 02 nr. 4835. Dokumentasjonen på dette ligger vedlagt.'] : []),
+    'Skilleveggen er utformet slik at det må dokumenteres at sideairbagene kan være tilkoblet. Dokumentasjonen på dette ligger vedlagt.',
+    'Dokumentasjon av skilleveggens styrke er vurdert i henhold til direktiv 2018/858 punkt 3.4.2. Dokumentasjonen på dette ligger vedlagt.',
+    'Det er ikke airbager i 2. seteraden på denne bilen.',
+    'Beregning av jevnt fordelt last er gjort i henhold til direktiv 2021/535, Section B.',
+    ...EGENERKLAERING_SLUTT
+  ], erBruktKjoretoy);
+}
+
+// Hybrid og takluke for Land Cruiser 250 leses fra «Har ved ankomst»-sjekklista (malen har
+// punktene «Hybrid» og «Takluke elektrisk»). «Panorama» godtas også (variant fra
+// egenerklaeringVariant), så en eldre avkrysning med det ordet gir samme tekst.
+function landCruiser250Valg(o, variant) {
+  const huket = re => ((o && o.utstyrSjekkliste) || []).some(p => p && p.ok && re.test(p.punkt || ''));
+  return { hybrid: huket(/hybrid/i), takluke: variant === 'panorama' || huket(/takluke/i) };
+}
+
 // Avgjør Standard/Panorama ut fra ordrens utstyrsjekkliste (huket punkt som inneholder
 // "panorama") - se Henriks forklaring: valget følger utstyrsmalen, ikke et eget felt.
 function egenerklaeringVariant(o) {
@@ -484,6 +560,22 @@ function fabrikantattestSitteplasser(o) {
   if (!punkt) return 7;
   const antall = parseInt(punkt.punkt.match(/(\d)\s*-?\s*seter\s*bak/i)[1], 10);
   return antall === 4 ? 6 : 7;
+}
+
+// Velger største skrift der hele egenerklæringen (avsnitt + dato + signatur) får plass over
+// bunnmargen. yStart er y-posisjonen til første avsnitt. Høyden under er nøyaktig den
+// genEgenerklaeringPDF bruker: linjer * linjehøyde + 8 per avsnitt, så 10 + 45 + 5 og to linjer à 14
+// ned til siste tekstlinje.
+const EGENERKLAERING_SKRIFTTRINN = [[10.5, 14], [10, 13.5], [9.5, 13], [9, 12]];
+const EGENERKLAERING_BUNNMARG = 40;
+function egenerklaeringSkrift(avsnitt, font, tekstBredde, yStart) {
+  let valgt = null;
+  for (const [storrelse, linjeHoyde] of EGENERKLAERING_SKRIFTTRINN) {
+    valgt = { storrelse, linjeHoyde };
+    const hoyde = avsnitt.reduce((sum, tekst) => sum + vegvesenOmbrytTekst(tekst, font, storrelse, tekstBredde).length * linjeHoyde + 8, 0) + 10 + 45 + 5 + 28;
+    if (yStart - hoyde >= EGENERKLAERING_BUNNMARG) break;
+  }
+  return valgt;
 }
 
 async function genEgenerklaeringPDF(o) {
@@ -518,9 +610,12 @@ async function genEgenerklaeringPDF(o) {
   const vegvesenModell = vegvesenFinnModell(o.merke, o.modell);
   const erBrukt = !!o.ombygging?.bruktKjoretoy;
   const avsnitt = vegvesenModell
-    ? vegvesenModell.egenerklaering(o.chassis || '', merkeModell, variant, erBrukt)
+    ? vegvesenModell.egenerklaering(o.chassis || '', merkeModell, variant, erBrukt, o)
     : egenerklaeringAvsnitt(variant, o.chassis || '', merkeModell, erBrukt);
-  const storrelse = 10.5, linjeHoyde = 14;
+  // Lange tekster (Land Cruiser 250 Hybrid, 2026-12-14) gikk helt ned til 7 mm fra arkkanten med
+  // fast skrift. Skriften krympes derfor trinnvis til siste linje (signaturblokken) står minst
+  // 40 punkter fra bunnen. Tekster som fikk plass fra før treffer første trinn og er uendret.
+  const { storrelse, linjeHoyde } = egenerklaeringSkrift(avsnitt, font, tekstBredde, y);
   avsnitt.forEach(tekst => {
     const linjer = vegvesenOmbrytTekst(tekst, font, storrelse, tekstBredde);
     linjer.forEach(linje => { page.drawText(linje, { x: venstreMarg, y, size: storrelse, font }); y -= linjeHoyde; });
@@ -1594,6 +1689,13 @@ function vegvesenErKomplett(o) {
 function vegvesenFingerprint(kilde, kontekst) {
   const felt = o => [o.merke, o.modell, o.type, o.variant, o.versjon, o.typegodkjenning, o.chassis, o.farge, o.kunde, o.forhandlerOrgnr, o.egenvektCoc, JSON.stringify(o.vekter), !!o.ombygging?.bruktKjoretoy];
   const deler = felt(kilde);
+  // Land Cruiser 250: Hybrid og takluke (sjekklista) endrer egenerklæringen. Legges BARE til når
+  // minst én er huket av, så fingerprinten til alle andre ordrer er uendret (ingen masse-
+  // regenerering ved utrulling).
+  if (/land\s*cruiser\s*250/i.test(`${kilde.merke || ''} ${kilde.modell || ''}`)) {
+    const v = landCruiser250Valg(kilde, egenerklaeringVariant(kilde));
+    if (v.hybrid || v.takluke) deler.push(`lc250:${v.hybrid ? 'hybrid' : ''}:${v.takluke ? 'takluke' : ''}`);
+  }
   if (kontekst) deler.push(kontekst.flate.flatenummer, ...kontekst.medlemmer.map(m => `${m.id}:${m.chassis}:${m.kunde}:${m.forhandlerOrgnr}`));
   return JSON.stringify(deler);
 }

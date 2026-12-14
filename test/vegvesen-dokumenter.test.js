@@ -376,7 +376,8 @@ describe('Egenerklæring - Brukt Kjøretøy utelater merkeplate/fabrikasjonsplat
     const brukt = egenerklaeringAvsnittRexton('CHASSIS123', 'KGM Rexton', true);
     expect(nytt.some(t => /merket med fabrikasjonsplate for trinn 2/.test(t))).toBe(true);
     expect(brukt.some(t => /merket med fabrikasjonsplate for trinn 2/.test(t))).toBe(false);
-    expect(brukt).toEqual(nytt.filter(t => !/merket med fabrikasjonsplate for trinn 2/.test(t)));
+    // Henrik 2026-12-10: på Brukt står «Dokumentasjon ligger vedlagt.» på plassen til fabrikasjonsplate-setningen.
+    expect(brukt).toEqual(nytt.map(t => /merket med fabrikasjonsplate for trinn 2/.test(t) ? 'Dokumentasjon ligger vedlagt.' : t));
   });
 
   it('egenerklaeringAvsnittLandRover (Defender/Discovery 5)', () => {
@@ -530,5 +531,178 @@ describe('Vogntog markert «-» (ikke aktuelt, ingen hengerfeste)', () => {
     expect(rad[2]).toBe(env.vegvesenFmtKg(4950) + 'kg');
     expect(rad.slice(3)).toEqual(['Egenerklæring', 'Telemark Salmakerverksted']);
     expect(env.fabrikantattestVogntogRad(ev9(''), 0)[1]).toBe(env.vegvesenFmtKg(0) + 'kg');
+  });
+});
+
+// Henrik 2026-12-10/14: egenerklæringene gått gjennom setning for setning mot originalene på
+// serveren (Z:), og Henrik valgte hva som skal stå for hver setning som avvek. Testene under
+// låser de valgene. Tekstene går signert til Statens vegvesen: endre dem bare etter Henriks ord.
+describe('Egenerklæring - tekstene Henrik valgte setning for setning (2026-12-14)', () => {
+  const s = loadScript('vegvesen-dokumenter.js');
+  const tekst = (merke, modell, erBrukt, o = {}) =>
+    s.vegvesenFinnModell(merke, modell).egenerklaering('CHASSIS123', `${merke} ${modell}`, s.egenerklaeringVariant(o), erBrukt, o);
+  const har = (avsnitt, t) => avsnitt.join('\n').includes(t);
+  const huket = (...punkter) => ({ utstyrSjekkliste: punkter.map(punkt => ({ punkt, ok: true })) });
+
+  describe('Mercedes-Benz Geländewagen', () => {
+    it('bare andre seterad, «Dette teppe må fjernes» og «Bilen er veid uten reservehjul.»', () => {
+      const a = tekst('Mercedes-Benz', 'Geländewagen', false);
+      expect(har(a, 'blir andre seterad, med tilhørende braketter og deksler, demontert og fjernet.')).toBe(true);
+      expect(har(a, 'tredje')).toBe(false);
+      expect(har(a, 'Dette teppe må fjernes dersom «statskassen» skal plasseres')).toBe(true);
+      expect(a).toContain('Bilen er veid uten reservehjul.');
+      // Står rett etter setningen om jevnt fordelt last, som i originalen.
+      expect(a[a.indexOf('Bilen er veid uten reservehjul.') - 1]).toMatch(/^Beregning av jevnt fordelt last/);
+    });
+    it('Brukt: reservehjul-setningen er med, merkeplate-setningen er borte, Fabrikantattest-setningen står', () => {
+      const a = tekst('Mercedes-Benz', 'Geländewagen', true);
+      expect(a).toContain('Bilen er veid uten reservehjul.');
+      expect(har(a, 'merkeplate for trinn 2')).toBe(false);
+      expect(har(a, 'Se vedlagt Fabrikantattest')).toBe(true);
+      expect(har(a, 'Karosserikode')).toBe(false);
+    });
+    it('åpningen og «originale fester i taket» er som før (Henriks valg: appens ordlyd)', () => {
+      const a = tekst('Mercedes-Benz', 'Geländewagen', false);
+      expect(har(a, 'Det er ikke laget nye fester eller gjort inngrep i bilens karosseri ved monteringen av innredningen, da det her kun er tatt i bruk originale fester.')).toBe(true);
+      expect(har(a, 'i egne braketter som festes i originale fester i taket.')).toBe(true);
+      expect(har(a, 'som legges løst inn etter godkjenning')).toBe(true);
+    });
+  });
+
+  it('Mercedes-Benz GLS er uendret (ingen av Geländewagen-rettelsene)', () => {
+    const a = tekst('Mercedes-Benz', 'GLS', false);
+    expect(har(a, 'blir andre og tredje seteradene, med tilhørende braketter og deksler demontert og fjernet.')).toBe(true);
+    expect(har(a, 'Dette må fjernes dersom «statskassen»')).toBe(true);
+    expect(har(a, 'reservehjul')).toBe(false);
+    expect(a).toEqual(egenerklaeringAvsnittMercedes('CHASSIS123', 'Mercedes-Benz GLS', false));
+    expect(a.length).toBe(8);
+  });
+
+  describe('Volkswagen ID. Buzz', () => {
+    const a = tekst('Volkswagen', 'ID. Buzz', false);
+    it('«andre og eventuelt tredje seteradene» uten klimakanaler', () => {
+      expect(har(a, 'blir andre og eventuelt tredje seteradene med tilhørende braketter/deksler demontert og fjernet.')).toBe(true);
+      expect(har(a, 'klima')).toBe(false);
+    });
+    it('«festene i taket», ikke «til håndtakene»', () => {
+      expect(har(a, 'i egne takbraketter som festes i de originale festene i taket.')).toBe(true);
+      expect(har(a, 'håndtakene')).toBe(false);
+    });
+    it('teppe-setningene står, men ikke «Når vi fremviser denne bilen …»', () => {
+      expect(har(a, 'men uten et uoriginalt teppe som legges løst inn etter godkjenning. Dette må fjernes dersom «statskassen» skal plasseres i bilen på et senere tidspunkt. Takbrakettenes mål kan kontrolleres på vedlagt tegning')).toBe(true);
+      expect(har(a, 'Når vi fremviser')).toBe(false);
+      expect(har(a, 'aktsomhet')).toBe(false);
+    });
+    it('et huket panorama-punkt endrer ingenting (ingen egen variant for VW)', () => {
+      expect(tekst('Volkswagen', 'ID. Buzz', false, huket('Panorama glasstak'))).toEqual(a);
+    });
+    it('Brukt mangler bare merkeplate-setningen', () => {
+      const b = tekst('Volkswagen', 'ID. Buzz', true);
+      expect(b).toEqual(a.filter(t => !/merkeplate/.test(t)));
+      expect(b.length).toBe(a.length - 1);
+    });
+  });
+
+  describe('Toyota Land Cruiser 250', () => {
+    const diesel = tekst('Toyota', 'Land Cruiser 250', false);
+    it('«Section B», «andre og eventuelt tredje» og «kanaler til klima i taket bak»', () => {
+      expect(diesel).toContain('Beregning av jevnt fordelt last er gjort i henhold til direktiv 2021/535, Section B.');
+      expect(har(diesel, 'Seksjon B')).toBe(false);
+      expect(har(diesel, 'blir andre og eventuelt tredje seteradene med tilhørende braketter/deksler og kanaler til klima i taket bak demontert og fjernet.')).toBe(true);
+    });
+    it('alle: sideairbager («utformet»), skilleveggens styrke og «ikke airbager i 2. seteraden»', () => {
+      for (const a of [diesel, tekst('Toyota', 'Land Cruiser 250', true), tekst('Toyota', 'Land Cruiser 250', false, huket('Hybrid', 'Takluke elektrisk'))]) {
+        expect(a).toContain('Skilleveggen er utformet slik at det må dokumenteres at sideairbagene kan være tilkoblet. Dokumentasjonen på dette ligger vedlagt.');
+        expect(a).toContain('Dokumentasjon av skilleveggens styrke er vurdert i henhold til direktiv 2018/858 punkt 3.4.2. Dokumentasjonen på dette ligger vedlagt.');
+        expect(a).toContain('Det er ikke airbager i 2. seteraden på denne bilen.');
+        expect(har(a, 'uformet')).toBe(false);
+      }
+    });
+    it('Diesel: appens åpning, ingen setning om inngrep eller Star Bilskade', () => {
+      expect(har(diesel, 'og at det ikke er laget nye fester eller gjort inngrep i bilens karosseri ved monteringen av innredningen, da det her kun er tatt i bruk originale fester.')).toBe(true);
+      expect(har(diesel, 'Star Bilskade')).toBe(false);
+      expect(har(diesel, 'andre inngrep')).toBe(false);
+    });
+    it('Hybrid (haken «Hybrid» i utstyrslista): originalens åpning og Star Bilskade-setningen', () => {
+      const a = tekst('Toyota', 'Land Cruiser 250', false, huket('Hybrid'));
+      expect(a[1]).toBe('Telemark Salmakerverksted, påbyggerverksted nr. 31067, bekrefter herved at ombyggingen av denne bilen tilfredsstiller de krav som er beskrevet i Bilforskriften. Det er under ombyggingen til varebil klasse 2 av denne bilen blitt gjort et inngrep i bilens karosseri, se vedlagt dokumentasjon. Det er ikke laget nye fester eller gjort andre inngrep i bilens karosseri ved monteringen av den resterende innredningen, da det her kun er tatt i bruk originale fester.');
+      expect(a).toContain('Inngrepet på karosseriet er gjort av Star Bilskade, skadeverksted 02 nr. 4835. Dokumentasjonen på dette ligger vedlagt.');
+      expect(a.length).toBe(diesel.length + 1);
+    });
+    it('en Hybrid-hake som ikke er huket av gir Diesel-teksten', () => {
+      expect(tekst('Toyota', 'Land Cruiser 250', false, { utstyrSjekkliste: [{ punkt: 'Hybrid', ok: false }] })).toEqual(diesel);
+    });
+    it('med takluke: originalens setning om motorene til glasstak og sjalusi', () => {
+      const a = tekst('Toyota', 'Land Cruiser 250', false, huket('Takluke elektrisk'));
+      expect(har(a, 'med tilhørende braketter/deksler, kanaler til klima i taket, motorene til glasstak og sjalusi, og feste til taktrekk i bakkant av glasstaket demontert og fjernet.')).toBe(true);
+      expect(har(a, 'bakre sjalusi på glasstak')).toBe(false);
+      expect(har(a, 'i taket bak')).toBe(false);
+      expect(tekst('Toyota', 'Land Cruiser 250', false, huket('Panorama glasstak'))).toEqual(a);
+    });
+    it('sluttsetningen, «vedlagt tegning» og ingen setning om totalvekt (Henriks valg: appens)', () => {
+      expect(diesel[diesel.length - 1]).toBe('All vedlagt dokumentasjon inkludert denne egenerklæringen er som forretningshemmeligheter å regne og skal ikke utleveres til andre aktører.');
+      expect(har(diesel, 'kan kontrolleres på vedlagt tegning dersom')).toBe(true);
+      expect(har(diesel, 'totalvekt')).toBe(false);
+    });
+    it('Brukt mangler bare merkeplate-setningen', () => {
+      expect(tekst('Toyota', 'Land Cruiser 250', true)).toEqual(diesel.filter(t => !/merkeplate/.test(t)));
+    });
+    it('Hybrid/takluke endrer fingerprinten (dokumentene lages på nytt), en annen modell påvirkes ikke', () => {
+      const lc = x => ({ merke: 'Toyota', modell: 'Land Cruiser 250', chassis: 'C', vekter: {}, ...x });
+      const uten = s.vegvesenFingerprint(lc({}), null);
+      expect(s.vegvesenFingerprint(lc(huket('Hybrid')), null)).not.toBe(uten);
+      expect(s.vegvesenFingerprint(lc(huket('Takluke elektrisk')), null)).not.toBe(uten);
+      expect(s.vegvesenFingerprint(lc(huket('Reservehjul')), null)).toBe(uten);
+      const ev9 = x => ({ merke: 'KIA', modell: 'EV9', chassis: 'C', vekter: {}, ...x });
+      expect(s.vegvesenFingerprint(ev9(huket('Hybrid', 'Takluke')), null)).toBe(s.vegvesenFingerprint(ev9({}), null));
+    });
+  });
+
+  describe('KGM Rexton', () => {
+    it('Brukt: «Dokumentasjon ligger vedlagt.» rett etter setningen om jevnt fordelt last', () => {
+      const b = tekst('KGM', 'Rexton', true);
+      const i = b.indexOf('Dokumentasjon ligger vedlagt.');
+      expect(i).toBeGreaterThan(0);
+      expect(b[i - 1]).toBe('Beregning av jevnt fordelt last er gjort i henhold til direktiv 2021/535, Section B.');
+      expect(har(b, 'fabrikasjonsplate')).toBe(false);
+    });
+    it('Nytt: fabrikasjonsplate-setningen på samme plass, og ingen «Dokumentasjon ligger vedlagt.»', () => {
+      const n = tekst('KGM', 'Rexton', false);
+      expect(n).not.toContain('Dokumentasjon ligger vedlagt.');
+      expect(n).toContain('Bilen er merket med fabrikasjonsplate for trinn 2 påbygger i henhold til direktiv 2021/535.');
+      expect(n.length).toBe(tekst('KGM', 'Rexton', true).length);
+    });
+  });
+
+  it('KIA EV9, Defender og Discovery 5 er uendret (ordrett som før)', () => {
+    const ev9 = tekst('KIA', 'EV9', false);
+    expect(har(ev9, 'blir andre og tredje seteradene med tilhørende braketter/deksler og kanaler til klima i taket demontert og fjernet.')).toBe(true);
+    expect(har(ev9, 'Seksjon B')).toBe(true);
+    expect(har(tekst('KIA', 'EV9', false, huket('Panorama glasstak')), 'kanaler til klima i taket og bakre sjalusi på glasstak demontert og fjernet.')).toBe(true);
+    expect(ev9.length).toBe(8);
+    expect(har(tekst('Land Rover', 'Defender 110', false), 'Section B')).toBe(true);
+    expect(tekst('Land Rover', 'Discovery 5', false).length).toBe(8);
+  });
+});
+
+// Land Cruiser 250 Hybrid ble så lang at siste linje sto 7 mm fra arkkanten (2026-12-14).
+describe('Egenerklæring - skriften krympes når teksten ellers går for nær bunnen', () => {
+  const s = loadScript('vegvesen-dokumenter.js');
+  // Falsk skrift: hvert tegn er 0,5 x skriftstørrelsen bredt (nok til å teste trinnene).
+  const font = { widthOfTextAtSize: (t, str) => t.length * str * 0.5 };
+  const linje = n => Array.from({ length: n }, () => 'ord').join(' ');
+
+  it('kort tekst: vanlig skrift (10,5 / 14), altså uendret fra før', () => {
+    expect(s.egenerklaeringSkrift([linje(20), linje(20)], font, 515, 700)).toEqual({ storrelse: 10.5, linjeHoyde: 14 });
+  });
+  it('lang tekst: mindre skrift, og siste linje står minst 40 punkter fra bunnen', () => {
+    const avsnitt = Array.from({ length: 9 }, () => linje(95));
+    const valgt = s.egenerklaeringSkrift(avsnitt, font, 515, 700);
+    expect(valgt.storrelse).toBeLessThan(10.5);
+    const hoyde = avsnitt.reduce((sum, t) => sum + s.vegvesenOmbrytTekst(t, font, valgt.storrelse, 515).length * valgt.linjeHoyde + 8, 0) + 88;
+    expect(700 - hoyde).toBeGreaterThanOrEqual(40);
+  });
+  it('alt for lang tekst: minste trinn (9 / 12), aldri mindre', () => {
+    expect(s.egenerklaeringSkrift(Array.from({ length: 40 }, () => linje(95)), font, 515, 700)).toEqual({ storrelse: 9, linjeHoyde: 12 });
   });
 });
