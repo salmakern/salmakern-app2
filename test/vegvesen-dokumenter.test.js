@@ -706,3 +706,26 @@ describe('Egenerklæring - skriften krympes når teksten ellers går for nær bu
     expect(s.egenerklaeringSkrift(Array.from({ length: 40 }, () => linje(95)), font, 515, 700)).toEqual({ storrelse: 9, linjeHoyde: 12 });
   });
 });
+
+// Henrik 2026-12-14: «sørg for at det er sånn på alle modellene». Forskjellen mellom Nytt og
+// Brukt i fabrikantattesten er: «FABRIKANT 2» blir «OMBYGGING» (felles kode), raden F7
+// Fabrikasjonsplate er bare med på Nytt, og bare Rexton har egne rader i «Andre endringer».
+describe('Fabrikantattest - Nytt/Brukt er likt bygget på alle modellene', () => {
+  const s = loadScript('vegvesen-dokumenter.js', {});
+  const modeller = [['KIA', 'EV9'], ['KGM', 'Rexton'], ['Land Rover', 'Defender 110'], ['Land Rover', 'Discovery 5'],
+    ['Mercedes-Benz', 'GLS'], ['Mercedes-Benz', 'Geländewagen'], ['Volkswagen', 'ID. Buzz'], ['Toyota', 'Land Cruiser 250']]
+    .map(([merke, modell]) => s.vegvesenFinnModell(merke, modell));
+  it('alle åtte modellene finnes, og hver har nøyaktig én F7-rad (den som utelates for Brukt)', () => {
+    expect(new Set(modeller.map(m => m.navn)).size).toBe(8);
+    for (const m of modeller) {
+      expect(m.kravRader.filter(([kode]) => kode === 'F7').length, m.navn).toBe(1);
+      expect(m.kravRader.find(([kode]) => kode === 'F7')[1], m.navn).toBe('Fabrikasjonsplate');
+    }
+  });
+  it('bare KGM Rexton har egne Brukt-rader i «Andre endringer»', () => {
+    for (const m of modeller) {
+      const harEgne = !!(m.andreEndringerBruktEkstra || m.andreEndringerBruktEkskluder);
+      expect(harEgne, m.navn).toBe(m.navn === 'KGM Rexton');
+    }
+  });
+});
