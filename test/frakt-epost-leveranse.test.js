@@ -106,6 +106,41 @@ describe('leveranse_bestilling: vellykket bestilling', () => {
   });
 });
 
+// Henrik 2026-12-14: fraktselskapet skal se hvem som er betaler. For en leveranse er kunden påkrevd (400 «Mangler kunde»
+// før noe sendes), så i praksis står kunden alltid som betaler; reserven (eier, så «-») i koden nås ikke i dag.
+describe('leveranse_bestilling: Betaler-linjen', () => {
+  it('kunde satt: «Betaler: <kunde>» i HTML og ren tekst, rett etter Kontaktperson og før Leveres til', async () => {
+    const { kall, resend } = await lastFunksjon();
+    expect((await kall(BEST)).status).toBe(200);
+    const { html, text } = resend[0];
+    expect(text).toContain('Kontaktperson: TEST Kontakt\nBetaler: TEST Kunde AS\nLeveres til: Veien 1, 3734 Skien\n');
+    expect(html).toContain('Kontaktperson: TEST Kontakt<br>Betaler: TEST Kunde AS<br>Leveres til:');
+  });
+
+  it('kunde tom (også når eier er satt): 400 «Mangler kunde», ingen e-post og ingen claim (som før)', async () => {
+    for (const kunde of ['', '   ', null]) {
+      const { kall, resend, rader } = await lastFunksjon({ ordre: [leveransen({ kunde })] });
+      const r = await kall(BEST);
+      expect(r.status).toBe(400);
+      expect(r.tekst).toBe('Mangler kunde');
+      expect(resend).toHaveLength(0);
+      expect(rader.get('ord_TESTLEV1').frakt_bestilt_at).toBeNull();
+    }
+  });
+
+  it('kunde og eier tomme: fortsatt 400 og ingen e-post', async () => {
+    const { kall, resend } = await lastFunksjon({ ordre: [leveransen({ kunde: '', eier: '' })] });
+    expect((await kall(BEST)).status).toBe(400);
+    expect(resend).toHaveLength(0);
+  });
+
+  it('kunden escapes i Betaler-linjen', async () => {
+    const { kall, resend } = await lastFunksjon({ ordre: [leveransen({ kunde: 'A & B <AS>' })] });
+    expect((await kall(BEST)).status).toBe(200);
+    expect(resend[0].html).toContain('Betaler: A &amp; B &lt;AS&gt;<br>');
+  });
+});
+
 describe('leveranse_bestilling: aldri to bestillinger', () => {
   it('står ikke i «Klar til sending»: 409 og ingenting sendes eller claimes', async () => {
     for (const st of ['under_arbeid', 'sendt', 'ikke_paabegynt']) {

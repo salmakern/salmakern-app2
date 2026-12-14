@@ -243,6 +243,16 @@ og `send-frakt-epost/index.ts` formaterer den med `datoVisning()` (bare nøyakti
 qoqpenbfdxeduylxirwk --use-api` (klienten uten funksjonen er ufarlig: ukjent felt ignoreres). Test ALDRI med en ekte mottaker:
 `test/frakt-epost.test.js` kjører hele funksjonen mot falsk Deno og falsk Resend.
 
+**«Betaler» i fraktbestillingen til fraktselskapet (2026-12-14, gren `henger/frakt-epost-betaler`, IKKE utrullet)**: Henrik: e-posten som bestiller
+frakt skal si hvem som er betaler (navnet på forhandleren eller eier), ikke bare «Forhandler» og «Kontaktperson». `send-frakt-epost/index.ts` har nå linjen
+«Betaler: <navn>» i HTML og ren tekst for type `bestilling` (bil, fra Admin-ark: mellom Kontaktperson og Chassis.nr; verdien er `forhandler` (ordrens
+`kunde`), ellers `kontaktperson` (ordrens `eier`), ellers «-», trimmet, bare tekst teller) og for `leveranse_bestilling` (etter Kontaktperson, før «Leveres
+til»; `kunde`, ellers `eier`, ellers «-», lest fra databasen). For en leveranse er kunden påkrevd fra før (400 «Mangler kunde»), så der står i praksis alltid
+kunden. Varslene til kontaktpersonen (`hentet`, `paa_vei`, `klar_for_henting`) er urørt. Ren edge-funksjon: ingen klientendring, ingen `sw.js`-bump. Må rulles
+ut med `npx supabase functions deploy send-frakt-epost --project-ref qoqpenbfdxeduylxirwk --use-api`. Vakt: describe «Betaler-linjen» i
+`test/frakt-epost.test.js` og `test/frakt-epost-leveranse.test.js` (6 av de 8 feiler mot koden fra før; de to andre vokter at en leveranse uten kunde
+fortsatt stoppes). Ingen ekte e-post er sendt.
+
 **«Ikke send kopi til kontaktperson» i «Bestill frakt» (2026-11-13, Henrik: «må være mulig å velge»)**: dialogen har nå en
 avkrysning (`#kfh_ikkeVarsleKontakt`, standard AV = uendret oppførsel). For et EKTE fraktselskap sendes bestillingen fortsatt
 til fraktselskapet som før, bare uten kontaktpersonen på kopi (`kontaktpersonEpost` sendes rett og slett ikke med -

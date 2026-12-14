@@ -97,6 +97,42 @@ describe('bestilling av frakt: henteklar-dato i e-posten', () => {
   });
 });
 
+// Henrik 2026-12-14: fraktselskapet skal se hvem som er betaler: forhandleren, ellers eier (kontaktperson), ellers «-».
+describe('bestilling av frakt: Betaler-linjen', () => {
+  it('forhandler satt: «Betaler: <forhandler>» i HTML og ren tekst, mellom Kontaktperson og Chassis.nr', async () => {
+    const { kall, resend } = await lastFunksjon();
+    expect((await kall(BESTILLING)).status).toBe(200);
+    const { html, text } = resend[0];
+    expect(html).toContain('Betaler: TEST Forhandler<br>');
+    expect(text).toContain('Kontaktperson: TEST Kontakt\nBetaler: TEST Forhandler\nChassis.nr: TESTWXYZ0000000A1\n');
+    expect(html.indexOf('Kontaktperson: TEST Kontakt')).toBeLessThan(html.indexOf('Betaler: TEST Forhandler'));
+    expect(html.indexOf('Betaler: TEST Forhandler')).toBeLessThan(html.indexOf('Chassis.nr: TESTWXYZ0000000A1'));
+  });
+
+  it('forhandler tom: kontaktpersonens navn står som betaler', async () => {
+    for (const forhandler of ['', '   ', undefined, null]) {
+      const { kall, resend } = await lastFunksjon();
+      expect((await kall({ ...BESTILLING, forhandler })).status).toBe(200);
+      expect(resend[0].html).toContain('Betaler: TEST Kontakt<br>');
+      expect(resend[0].text).toContain('\nBetaler: TEST Kontakt\n');
+    }
+  });
+
+  it('begge tomme: «Betaler: -»', async () => {
+    const { kall, resend } = await lastFunksjon();
+    expect((await kall({ ...BESTILLING, forhandler: '', kontaktperson: '' })).status).toBe(200);
+    expect(resend[0].html).toContain('Betaler: -<br>');
+    expect(resend[0].text).toContain('\nBetaler: -\n');
+  });
+
+  it('navnet escapes i HTML', async () => {
+    const { kall, resend } = await lastFunksjon();
+    await kall({ ...BESTILLING, forhandler: 'A & B <AS>' });
+    expect(resend[0].html).toContain('Betaler: A &amp; B &lt;AS&gt;<br>');
+    expect(resend[0].html).not.toContain('<AS>');
+  });
+});
+
 describe('uendret: varselet «klar for henting» (Hente selv) bruker samme datoformatering', () => {
   it('med dato: «klar for å bli hentet fra DD.MM.YYYY. Som avtalt henter dere selv.»', async () => {
     const { kall, resend } = await lastFunksjon();

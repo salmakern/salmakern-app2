@@ -293,6 +293,9 @@ async function leveranseBestilling(req: Request, payload: any): Promise<Response
     ...(tekst(o.chassis) ? [['Chassis.nr', tekst(o.chassis)] as [string, string]] : []),
     ['Kunde', tekst(o.kunde)],
     ['Kontaktperson', tekst(o.eier) || '-'],
+    // Betaler (Henrik 2026-12-14): fraktselskapet skal vite hvem som betaler frakten. Kunden (forhandleren) først,
+    // ellers kontaktpersonen (eier), ellers «-».
+    ['Betaler', tekst(o.kunde) || tekst(o.eier) || '-'],
     ['Leveres til', [adresse, [postnr, sted].filter(Boolean).join(' ')].filter(Boolean).join(', ')],
     ['Telefon mottaker', tlf || '-'],
     ['Gods / kolli', kolli || '-'],
@@ -344,6 +347,9 @@ Deno.serve(async (req) => {
       const klarDato = datoVisning(dato)
       const klarHtml = klarDato ? `<p style="margin:0 0 16px">Bilen er klar for å bli hentet fra ${escHtml(klarDato)}.</p>` : ''
       const klarTekst = klarDato ? `Bilen er klar for å bli hentet fra ${klarDato}.\n\n` : ''
+      // Betaler (Henrik 2026-12-14): fraktselskapet skal vite hvem som betaler frakten. Forhandleren først,
+      // ellers kontaktpersonen (eier), ellers «-». Bare tekst teller (trimmet); alt annet regnes som tomt.
+      const betaler = [forhandler, kontaktperson].map(v => typeof v === 'string' ? v.trim() : '').find(Boolean) || '-'
       const emne = `Bestilling av frakt${chassisNr ? ' - ' + chassisNr : ''}`
       const html = `
         <p style="margin:0 0 12px">Hei,</p>
@@ -351,6 +357,7 @@ Deno.serve(async (req) => {
         <p style="margin:0 0 16px">
           Forhandler: ${escHtml(forhandler || '-')}<br>
           Kontaktperson: ${escHtml(kontaktperson || '-')}<br>
+          Betaler: ${escHtml(betaler)}<br>
           Chassis.nr: ${escHtml(chassisNr || '-')}
         </p>
         ${klarHtml}
@@ -358,6 +365,7 @@ Deno.serve(async (req) => {
       const tekst = `Hei,\n\nVi ønsker å bestille frakt for følgende bil:\n\n`
         + `Forhandler: ${forhandler || '-'}\n`
         + `Kontaktperson: ${kontaktperson || '-'}\n`
+        + `Betaler: ${betaler}\n`
         + `Chassis.nr: ${chassisNr || '-'}\n\n`
         + klarTekst
         + signaturTekst(avsenderNavn)
