@@ -578,7 +578,7 @@ function egenerklaeringSkrift(avsnitt, font, tekstBredde, yStart) {
   return valgt;
 }
 
-async function genEgenerklaeringPDF(o) {
+async function genEgenerklaeringPDF(o, overstyr) {
   const { PDFDocument, StandardFonts } = PDFLib;
   const pdfDoc = await PDFDocument.create();
   const font = await pdfDoc.embedFont(StandardFonts.Helvetica);
@@ -595,7 +595,7 @@ async function genEgenerklaeringPDF(o) {
 
   const variant = egenerklaeringVariant(o);
   const merkeModell = `${o.merke || ''} ${o.modell || ''}`.trim();
-  const tittel = 'EGENERKLÆRING PÅ OMBYGGING TIL VAREBIL N1.';
+  const tittel = (overstyr && overstyr.tittel) || 'EGENERKLÆRING PÅ OMBYGGING TIL VAREBIL N1.';
   page.drawText(tittel, { x: venstreMarg, y, size: 12, font: fontBold });
   y -= 26;
 
@@ -609,9 +609,11 @@ async function genEgenerklaeringPDF(o) {
   // vegvesenGenererOgLagre, som legger på en advarsel i meldingen den returnerer.
   const vegvesenModell = vegvesenFinnModell(o.merke, o.modell);
   const erBrukt = !!o.ombygging?.bruktKjoretoy;
-  const avsnitt = vegvesenModell
+  // overstyr.avsnitt: ferdig tekst fra en annen egenerklæring (Personbil, se
+  // genererPersonbilEgenerklaering) - samme brevhode, skrift, dato og signatur.
+  const avsnitt = (overstyr && overstyr.avsnitt) || (vegvesenModell
     ? vegvesenModell.egenerklaering(o.chassis || '', merkeModell, variant, erBrukt, o)
-    : egenerklaeringAvsnitt(variant, o.chassis || '', merkeModell, erBrukt);
+    : egenerklaeringAvsnitt(variant, o.chassis || '', merkeModell, erBrukt));
   // Lange tekster (Land Cruiser 250 Hybrid, 2026-12-14) gikk helt ned til 7 mm fra arkkanten med
   // fast skrift. Skriften krympes derfor trinnvis til siste linje (signaturblokken) står minst
   // 40 punkter fra bunnen. Tekster som fikk plass fra før treffer første trinn og er uendret.
@@ -644,6 +646,108 @@ async function genEgenerklaeringPDF(o) {
   });
 
   return pdfDoc.save();
+}
+
+// ── Egenerklæring for ombygging TILBAKE til personbil (M1) ───────────────
+// Henrik 2026-12-14 («Ja, bygg det»): en varebil vi har bygget om, bygges tilbake til personbil.
+// Tekstene er ordrett fra originalene på serveren («Egenerklæring - <modell> - Personbil.doc»),
+// per modell. Det som varierer per bil: chassis og reg.nr, antall sitteplasser (velges av den som
+// lager dokumentet, aldri gjettet) og støtdempertårnets delenummer (samme «AD»-regel som
+// fabrikantattesten, vegvesenStotdempertarnAnmerkning).
+// BEVISST IKKE MED (ingen original å bygge på, ikke gjett): KGM Rexton (Personbil-fila er tom),
+// VW ID. Buzz (fila er en kopi av KIA EV9-fila), Toyota Land Cruiser 250 (bygges ikke tilbake),
+// og Discovery 5 bygget av Lafinto (egen original, ikke bygget ennå).
+const PERSONBIL_TITTEL = 'EGENERKLÆRING PÅ OMBYGGING TIL PERSONBIL M1.';
+const PERSONBIL_APNING = 'Telemark Salmakerverksted, påbyggerverksted 31067, bekrefter herved at ombyggingen av denne bilen tilfredsstiller de krav som er beskrevet i Bilforskriften, og at det ikke er laget nye fester eller gjort inngrep i bilens karosseri ved monteringen av de originale setene. Det er kun tatt i bruk originale fester.';
+const PERSONBIL_SETER = 'I forbindelse med ombygging av denne bilen blir varebilinnredningen fjernet. Originale seter blir så montert, med tilhørende original deler. Sikkerhetsbelter og seter blir festet i originale festepunkter.';
+const PERSONBIL_EMULATOR = 'Da bilen ble bygget om til varebil klasse 2 ble det montert emulatorer på airbagkontaktene til 2. seteraden for å unngå feilmeldinger i bilens display. Disse er nå fjernet og originale airbagkontakter er koblet til setene, slik at dette er som originalt igjen.';
+const PERSONBIL_TOTALVEKT = 'Tillatt totalvekt ble senket da denne bilen ble bygget om til varebil klasse 2, men må endres tilbake til typegodkjent vekt som er beskrevet i bilens COC dokumentet.';
+const PERSONBIL_TOTALVEKT_MERCEDES = 'Tillatt totalvekt ble senket da denne bilen ble bygget om til varebil klasse 2, men denne må endres tilbake til typegodkjent vekt som er beskrevet i bilens COC dokumentet.';
+function personbilStotdempertarn(o) {
+  const ad = (o.utstyrSjekkliste || []).some(p => p.punkt === 'AD' && p.ok);
+  return `Da denne bilen ble bygget om til varebil ble støtdempertårnene byttet med våre egenutviklede støtdempertårn merket ${ad ? 'TS 034244 L/R' : 'TS 095866'}. Disse er nå fjernet og de originale støtdempertårnene er montert.`;
+}
+// Nøkkelen er modellens navn i VEGVESEN_MODELLER. sitteplasser = valgene som står i originalen.
+const VEGVESEN_PERSONBIL = {
+  'KIA EV9': {
+    sitteplasser: () => ['5', '6', '7'],
+    avsnitt: () => [PERSONBIL_SETER, PERSONBIL_EMULATOR,
+      'Da bilen ble bygget om til varebil klasse 2 ble det gjort endringer på baksiden av seteryggene foran. Disse er nå fjernet og de originale dekkplatene er montert, slik at dette er som originalt igjen.',
+      PERSONBIL_TOTALVEKT]
+  },
+  'Land Rover Defender': {
+    sitteplasser: o => /\b130\b/.test(o.modell || '') ? ['5', '6', '7', '8'] : ['5', '6', '7'],
+    avsnitt: o => [PERSONBIL_SETER, personbilStotdempertarn(o), PERSONBIL_EMULATOR, PERSONBIL_TOTALVEKT]
+  },
+  'Land Rover Discovery 5': {
+    sitteplasser: () => ['5', '7'],
+    avsnitt: o => ['I forbindelse med ombygging av denne bilen blir varebilinnredningen fjernet. De originale setene blir så montert, med tilhørende original deler. Sikkerhetsbelter og seter blir festet i originale festepunkter.',
+      personbilStotdempertarn(o), PERSONBIL_EMULATOR, PERSONBIL_TOTALVEKT]
+  },
+  'Mercedes-Benz GLS': {
+    sitteplasser: () => ['7'],
+    avsnitt: () => ['I forbindelse med ombygging av denne bilen blir varebilinnredningen fjernet. Originale seter blir så montert med tilhørende original deler. Sikkerhetsbelter og seter blir festet i originale festepunkter.',
+      PERSONBIL_EMULATOR, PERSONBIL_TOTALVEKT_MERCEDES]
+  },
+  'Mercedes-Benz Geländewagen': {
+    sitteplasser: () => ['5'],
+    avsnitt: () => [PERSONBIL_SETER, PERSONBIL_EMULATOR, PERSONBIL_TOTALVEKT_MERCEDES]
+  }
+};
+function personbilMal(o) {
+  const m = o && vegvesenFinnModell(o.merke, o.modell);
+  return (m && VEGVESEN_PERSONBIL[m.navn]) || null;
+}
+// Hele teksten, eller null når modellen mangler Personbil-tekst eller antallet ikke er et av
+// originalens valg.
+function egenerklaeringAvsnittPersonbil(o, sitteplasser) {
+  const mal = personbilMal(o);
+  if (!mal || !mal.sitteplasser(o).includes(String(sitteplasser))) return null;
+  const merkeModell = `${o.merke || ''} ${o.modell || ''}`.trim();
+  return [
+    `Ombyggingen gjelder en ${merkeModell}, ${o.chassis} - ${o.regnr}.`,
+    `Bilen har ${sitteplasser} sitteplasser etter endt ombygging.`,
+    PERSONBIL_APNING,
+    ...mal.avsnitt(o)
+  ];
+}
+function vegvesenPersonbilFilnavn(chassis) { return `Egenerklæring Personbil-${chassis || 'UKJENT'}.pdf`; }
+// Knappen i Dokumenter-kortet: bare admin, bare når «Personbil» er huket av i Ombygging.
+function personbilEgenerklaeringKnappHTML(o) {
+  if (!(typeof me !== 'undefined' && me && me.rolle === 'admin') || !o || !o.ombygging || !o.ombygging.personbil) return '';
+  return `<button class="btn sm" style="margin-top:6px;width:100%" onclick="genererPersonbilEgenerklaering('${o.id}')" title="Lager egenerklæringen for ombygging tilbake til personbil (M1) og legger den i dokumentlista">📄 Lag egenerklæring (Personbil)</button>`;
+}
+async function genererPersonbilEgenerklaering(ordreId) {
+  const o = S.ordrer.find(x => x.id === ordreId); if (!o) return;
+  if (!(me && me.rolle === 'admin')) { visToast('Bare admin kan lage Vegvesen-dokumenter.'); return; }
+  if (!o.ombygging?.personbil) { visToast('Egenerklæringen for personbil gjelder bare ordrer der «Personbil» er huket av i Ombygging.'); return; }
+  const mal = personbilMal(o);
+  if (!mal) { visToast(`Ingen Personbil-egenerklæring er lagt inn for ${o.merke || '?'} ${o.modell || '?'} ennå.`); return; }
+  if (!String(o.chassis || '').trim() || !String(o.regnr || '').trim()) { visToast('Fyll inn både chassis.nr og reg.nr på ordren først (begge står i egenerklæringen).'); return; }
+  const valg = mal.sitteplasser(o);
+  let sitteplasser = valg[0];
+  if (valg.length > 1) {
+    const svar = window.prompt(`Hvor mange sitteplasser har bilen etter ombyggingen? (${valg.join(', ')})`, '');
+    if (svar === null) return;
+    sitteplasser = String(svar).trim();
+    if (!valg.includes(sitteplasser)) { visToast(`Ugyldig antall sitteplasser. Velg ${valg.join(', ')}.`); return; }
+  }
+  const id = 'personbil:' + o.id;
+  if (vegvesenGenererer.has(id)) { visToast('Genererer allerede - vent til det er ferdig før du prøver igjen.'); return; }
+  vegvesenGenererer.add(id);
+  ignorerRealtimeFor.add(o.id);
+  setTimeout(() => ignorerRealtimeFor.delete(o.id), 10000);
+  visToast('Genererer egenerklæring...', 'ok');
+  try {
+    const bytes = await genEgenerklaeringPDF(o, { tittel: PERSONBIL_TITTEL, avsnitt: egenerklaeringAvsnittPersonbil(o, sitteplasser) });
+    const ok = await vegvesenLagreGenerertDokument(o.id, vegvesenPersonbilFilnavn(o.chassis), bytes);
+    visToast(ok ? 'Egenerklæring (Personbil) generert og lagret i dokumentlista - åpne den der for å skrive ut' : 'Kunne ikke lagre egenerklæringen - prøv igjen.', ok ? 'ok' : undefined);
+  } catch (e) {
+    console.error('Feil ved generering av egenerklæring (Personbil):', e);
+    visToast('Feil ved generering: ' + e.message);
+  } finally {
+    vegvesenGenererer.delete(id);
+  }
 }
 
 // ── Vektfordeling ────────────────────────────────────────────────────────

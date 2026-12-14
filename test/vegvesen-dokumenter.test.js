@@ -729,3 +729,122 @@ describe('Fabrikantattest - Nytt/Brukt er likt bygget på alle modellene', () =>
     }
   });
 });
+
+// Henrik 2026-12-14 («Ja, bygg det»): egenerklæring for ombygging TILBAKE til personbil (M1).
+// Tekstene er ordrett fra originalene på serveren. Endre dem bare etter Henriks ord.
+describe('Egenerklæring - Personbil (ombygging tilbake til M1)', () => {
+  function sandkasse(ekstra = {}) {
+    const toasts = [];
+    const s = loadScript('vegvesen-dokumenter.js', {
+      visToast: m => toasts.push(m), db: {}, me: { rolle: 'admin', navn: 'TEST' },
+      ignorerRealtimeFor: new Set(), setTimeout: () => 0, window: { prompt: () => null }, ...ekstra
+    });
+    return { s, toasts };
+  }
+  const { s } = sandkasse();
+  const bil = (merke, modell, x = {}) => ({ id: 'ord1', merke, modell, chassis: 'CHASSIS123', regnr: 'AB 12345', ombygging: { personbil: true }, ...x });
+  const EMULATOR = 'Da bilen ble bygget om til varebil klasse 2 ble det montert emulatorer på airbagkontaktene til 2. seteraden for å unngå feilmeldinger i bilens display. Disse er nå fjernet og originale airbagkontakter er koblet til setene, slik at dette er som originalt igjen.';
+
+  it('KIA EV9: hele teksten ordrett, med seterygg-setningen', () => {
+    expect(s.egenerklaeringAvsnittPersonbil(bil('KIA', 'EV9'), '6')).toEqual([
+      'Ombyggingen gjelder en KIA EV9, CHASSIS123 - AB 12345.',
+      'Bilen har 6 sitteplasser etter endt ombygging.',
+      'Telemark Salmakerverksted, påbyggerverksted 31067, bekrefter herved at ombyggingen av denne bilen tilfredsstiller de krav som er beskrevet i Bilforskriften, og at det ikke er laget nye fester eller gjort inngrep i bilens karosseri ved monteringen av de originale setene. Det er kun tatt i bruk originale fester.',
+      'I forbindelse med ombygging av denne bilen blir varebilinnredningen fjernet. Originale seter blir så montert, med tilhørende original deler. Sikkerhetsbelter og seter blir festet i originale festepunkter.',
+      EMULATOR,
+      'Da bilen ble bygget om til varebil klasse 2 ble det gjort endringer på baksiden av seteryggene foran. Disse er nå fjernet og de originale dekkplatene er montert, slik at dette er som originalt igjen.',
+      'Tillatt totalvekt ble senket da denne bilen ble bygget om til varebil klasse 2, men må endres tilbake til typegodkjent vekt som er beskrevet i bilens COC dokumentet.'
+    ]);
+  });
+  it('Defender: støtdempertårn-setningen med delenummer etter «AD»-haken, ingen seterygg-setning', () => {
+    const uten = s.egenerklaeringAvsnittPersonbil(bil('Land Rover', 'Defender 110'), '5');
+    expect(uten[4]).toBe('Da denne bilen ble bygget om til varebil ble støtdempertårnene byttet med våre egenutviklede støtdempertårn merket TS 095866. Disse er nå fjernet og de originale støtdempertårnene er montert.');
+    expect(uten[5]).toBe(EMULATOR);
+    expect(uten.join(' ')).not.toMatch(/seteryggene/);
+    const medAd = s.egenerklaeringAvsnittPersonbil(bil('Land Rover', 'Defender 110', { utstyrSjekkliste: [{ punkt: 'AD', ok: true }] }), '5');
+    expect(medAd[4]).toContain('merket TS 034244 L/R.');
+  });
+  it('sitteplasser: bare originalens valg per modell (Defender 130 kan ha 8, 110 ikke)', () => {
+    const valg = (merke, modell) => s.personbilMal(bil(merke, modell)).sitteplasser(bil(merke, modell));
+    expect(valg('KIA', 'EV9')).toEqual(['5', '6', '7']);
+    expect(valg('Land Rover', 'Defender 110')).toEqual(['5', '6', '7']);
+    expect(valg('Land Rover', 'Defender 130')).toEqual(['5', '6', '7', '8']);
+    expect(valg('Land Rover', 'Discovery 5')).toEqual(['5', '7']);
+    expect(valg('Mercedes-Benz', 'GLS')).toEqual(['7']);
+    expect(valg('Mercedes-Benz', 'Geländewagen')).toEqual(['5']);
+    expect(s.egenerklaeringAvsnittPersonbil(bil('Land Rover', 'Defender 110'), '8')).toBeNull();
+    expect(s.egenerklaeringAvsnittPersonbil(bil('Land Rover', 'Discovery 5'), '6')).toBeNull();
+    expect(s.egenerklaeringAvsnittPersonbil(bil('KIA', 'EV9'), '')).toBeNull();
+  });
+  it('Discovery 5: «De originale setene blir så montert»; Mercedes: «men denne må endres»; GLS uten komma', () => {
+    const disc = s.egenerklaeringAvsnittPersonbil(bil('Land Rover', 'Discovery 5'), '7');
+    expect(disc[3]).toContain('De originale setene blir så montert, med tilhørende original deler.');
+    expect(disc[4]).toContain('støtdempertårn merket TS 095866.');
+    const gls = s.egenerklaeringAvsnittPersonbil(bil('Mercedes-Benz', 'GLS'), '7');
+    expect(gls[3]).toContain('Originale seter blir så montert med tilhørende original deler.');
+    expect(gls[gls.length - 1]).toContain('men denne må endres tilbake');
+    expect(gls.length).toBe(6);
+    const g = s.egenerklaeringAvsnittPersonbil(bil('Mercedes-Benz', 'Geländewagen'), '5');
+    expect(g[1]).toBe('Bilen har 5 sitteplasser etter endt ombygging.');
+    expect(g[3]).toContain('Originale seter blir så montert, med tilhørende original deler.');
+    expect(g[g.length - 1]).toContain('men denne må endres tilbake');
+  });
+  it('Rexton, ID. Buzz og Land Cruiser 250 har ingen Personbil-tekst (ingen original å bygge på)', () => {
+    for (const [merke, modell] of [['KGM', 'Rexton'], ['Volkswagen', 'ID. Buzz'], ['Toyota', 'Land Cruiser 250'], ['Ukjent', 'Bil']]) {
+      expect(s.personbilMal(bil(merke, modell)), modell).toBeNull();
+      expect(s.egenerklaeringAvsnittPersonbil(bil(merke, modell), '5'), modell).toBeNull();
+    }
+  });
+  it('filnavnet rammes ikke av oppryddingen av Vegvesen-dokumenter (begynner ikke på «Egenerklæring-»)', () => {
+    expect(s.vegvesenPersonbilFilnavn('ABC')).toBe('Egenerklæring Personbil-ABC.pdf');
+    expect(s.vegvesenPersonbilFilnavn('ABC').startsWith('Egenerklæring-')).toBe(false);
+  });
+  it('knappen: bare admin og bare når Personbil er huket av', () => {
+    expect(s.personbilEgenerklaeringKnappHTML(bil('KIA', 'EV9'))).toContain("genererPersonbilEgenerklaering('ord1')");
+    expect(s.personbilEgenerklaeringKnappHTML(bil('KIA', 'EV9', { ombygging: { nyttKjoretoy: true } }))).toBe('');
+    expect(sandkasse({ me: { rolle: 'ansatt' } }).s.personbilEgenerklaeringKnappHTML(bil('KIA', 'EV9'))).toBe('');
+  });
+
+  describe('genererPersonbilEgenerklaering', () => {
+    async function kjor(ordre, { svar = null, me } = {}) {
+      const { s: sb, toasts } = sandkasse({ window: { prompt: () => svar }, ...(me ? { me } : {}) });
+      const laget = [], lagret = [];
+      sb.S = { ordrer: [ordre] };
+      sb.genEgenerklaeringPDF = async (o, overstyr) => { laget.push(overstyr); return new Uint8Array([1]); };
+      sb.vegvesenLagreGenerertDokument = async (id, navn) => { lagret.push([id, navn]); return true; };
+      await sb.genererPersonbilEgenerklaering(ordre.id);
+      return { toasts, laget, lagret };
+    }
+    it('lager og lagrer med valgt antall sitteplasser og Personbil-tittelen', async () => {
+      const r = await kjor(bil('KIA', 'EV9'), { svar: ' 7 ' });
+      expect(r.lagret).toEqual([['ord1', 'Egenerklæring Personbil-CHASSIS123.pdf']]);
+      expect(r.laget[0].tittel).toBe('EGENERKLÆRING PÅ OMBYGGING TIL PERSONBIL M1.');
+      expect(r.laget[0].avsnitt[1]).toBe('Bilen har 7 sitteplasser etter endt ombygging.');
+    });
+    it('modell med ett fast antall spør ikke', async () => {
+      const r = await kjor(bil('Mercedes-Benz', 'GLS'), { svar: null });
+      expect(r.laget[0].avsnitt[1]).toBe('Bilen har 7 sitteplasser etter endt ombygging.');
+      expect(r.lagret.length).toBe(1);
+    });
+    it('Avbryt eller ugyldig antall: ingenting lages', async () => {
+      expect((await kjor(bil('KIA', 'EV9'), { svar: null })).lagret).toEqual([]);
+      const ugyldig = await kjor(bil('KIA', 'EV9'), { svar: '4' });
+      expect(ugyldig.lagret).toEqual([]);
+      expect(ugyldig.toasts.join(' ')).toMatch(/Ugyldig antall sitteplasser/);
+    });
+    it('stopper uten Personbil-haken, uten reg.nr, for modell uten tekst og for andre enn admin', async () => {
+      for (const [ordre, opts, re] of [
+        [bil('KIA', 'EV9', { ombygging: { bruktKjoretoy: true } }), { svar: '7' }, /Personbil.*huket av/],
+        [bil('KIA', 'EV9', { regnr: ' ' }), { svar: '7' }, /chassis\.nr og reg\.nr/],
+        [bil('KIA', 'EV9', { chassis: '' }), { svar: '7' }, /chassis\.nr og reg\.nr/],
+        [bil('KGM', 'Rexton'), { svar: '5' }, /Ingen Personbil-egenerklæring er lagt inn for KGM Rexton/],
+        [bil('KIA', 'EV9'), { svar: '7', me: { rolle: 'godkjenner' } }, /Bare admin/]
+      ]) {
+        const r = await kjor(ordre, opts);
+        expect(r.lagret).toEqual([]);
+        expect(r.laget).toEqual([]);
+        expect(r.toasts.join(' ')).toMatch(re);
+      }
+    });
+  });
+});
