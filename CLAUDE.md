@@ -243,7 +243,7 @@ og `send-frakt-epost/index.ts` formaterer den med `datoVisning()` (bare nøyakti
 qoqpenbfdxeduylxirwk --use-api` (klienten uten funksjonen er ufarlig: ukjent felt ignoreres). Test ALDRI med en ekte mottaker:
 `test/frakt-epost.test.js` kjører hele funksjonen mot falsk Deno og falsk Resend.
 
-**«Betaler» i fraktbestillingen til fraktselskapet (2026-12-14, gren `henger/frakt-epost-betaler`, IKKE utrullet)**: Henrik: e-posten som bestiller
+**«Betaler» i fraktbestillingen til fraktselskapet (2026-12-14, UTRULLET samme dag med Henriks «ja merge og rull ut»)**: Henrik: e-posten som bestiller
 frakt skal si hvem som er betaler (navnet på forhandleren eller eier), ikke bare «Forhandler» og «Kontaktperson». `send-frakt-epost/index.ts` har nå linjen
 «Betaler: <navn>» i HTML og ren tekst for type `bestilling` (bil, fra Admin-ark: mellom Kontaktperson og Chassis.nr; verdien er `forhandler` (ordrens
 `kunde`), ellers `kontaktperson` (ordrens `eier`), ellers «-», trimmet, bare tekst teller) og for `leveranse_bestilling` (etter Kontaktperson, før «Leveres
