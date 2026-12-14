@@ -487,7 +487,7 @@ Henrik gikk 10.-14.12 gjennom hver setning der appens egenerklæring avvek fra o
 - **Ved utrulling**: dokumenter som alt er laget endres ikke av seg selv (fingerprinten er lik), unntatt LC250 med Hybrid/takluke huket av. De andre får ny tekst når noe på ordren endres eller ved «Regenerer Vegvesen-dokumenter».
 - `sw.js` CACHE v137. Vakt: to describe-blokker nederst i `test/vegvesen-dokumenter.test.js`. Sett som PDF (9 TEST-varianter, pdf-lib i Node, vist i nettleser). **Ikke generert i en innlogget app**, og fabrikantattest/vektfordeling er ikke sammenlignet med originalene ennå.
 
-## Egenerklæring for ombygging tilbake til personbil (2026-12-14, gren `henger/personbil-egenerklaering`, IKKE utrullet)
+## Egenerklæring for ombygging tilbake til personbil (2026-12-14, UTRULLET samme dag med Henriks «Ja, legg ut»)
 
 Henrik: «Ja, bygg det». En varebil vi har bygget om, bygges tilbake til personbil (M1). Appen laget ingen Personbil-papirer før. Alt i `js/vegvesen-dokumenter.js` (blokken «Egenerklæring for ombygging TILBAKE til personbil»).
 - **Knappen** «📄 Lag egenerklæring (Personbil)» står i Dokumenter-kortet (`personbilEgenerklaeringKnappHTML`): bare admin, bare når «Personbil» er huket av i Ombygging. Ingen automatikk. `genererPersonbilEgenerklaering` krever chassis.nr OG reg.nr (begge står i teksten), spør om antall sitteplasser (`window.prompt`, bare originalens valg godtas; GLS 7 og Geländewagen 5 spør ikke) og lagrer `Egenerklæring Personbil-<chassis>.pdf` i dokumentlista. Navnet begynner bevisst IKKE på «Egenerklæring-», så oppryddingen og «Skriv ut Vegvesen-dokumenter» rører den ikke: den åpnes og skrives ut fra dokumentlista.
