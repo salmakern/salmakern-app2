@@ -114,10 +114,12 @@ describe('belastningen skilleveggen skal ha (styrketest, fase 1)', () => {
     expect(sandbox.styrkeTestVerdier('-5')).toBe(null);
     expect(sandbox.styrkeTestVerdier('6oo')).toBe(null);
   });
-  it('vises stort og tydelig mens mp skrives (uten lagring)', () => {
+  it('vises stort og tydelig når totalvekt/egenvekt skrives (uten lagring): mp regnes ut som totalvekt - egenvekt', () => {
     sandbox.taNy('styrketest');
-    el('ta_f_mp').value = '600';
-    sandbox.taOppdaterBelastning();
+    el('ta_f_totalvekt').value = '3100';
+    el('ta_f_egenvekt').value = '2500';
+    sandbox.taOppdaterNyttelast();
+    expect(el('ta_f_mp').value).toBe('600');
     const html = el('ta_belastning').innerHTML;
     expect(html).toContain('DU SKAL BELASTE SKILLEVEGGEN MED MINST');
     expect(html).toContain('300 kg');
@@ -125,8 +127,36 @@ describe('belastningen skilleveggen skal ha (styrketest, fase 1)', () => {
     expect(html).toContain('2.943 N');
     expect(falsk.rader.length).toBe(0);
   });
-  it('uten mp: en forklaring i stedet for tall', () => {
-    expect(sandbox.taBelastningHTML('')).toContain('Skriv inn maksimum nyttelast');
+  it('mp-feltet er skrivebeskyttet (regnes ut, skrives ikke inn)', () => {
+    sandbox.taNy('styrketest');
+    const html = el('testerInnhold').innerHTML;
+    expect(html).toMatch(/id="ta_f_mp"[^>]*disabled/);
+    expect(html).not.toMatch(/id="ta_f_mp"[^>]*oninput/);
+    expect(html).toMatch(/id="ta_f_totalvekt"[^>]*oninput="taOppdaterNyttelast\(\)"/);
+    expect(html).toMatch(/id="ta_f_egenvekt"[^>]*oninput="taOppdaterNyttelast\(\)"/);
+  });
+  it('desimaler, og ufullstendig gir tomt mp-felt', () => {
+    sandbox.taNy('styrketest');
+    el('ta_f_totalvekt').value = '3100,5';
+    el('ta_f_egenvekt').value = '2525,25';
+    sandbox.taOppdaterNyttelast();
+    expect(el('ta_f_mp').value).toBe('575.25');
+    el('ta_f_egenvekt').value = '';
+    sandbox.taOppdaterNyttelast();
+    expect(el('ta_f_mp').value).toBe('');
+  });
+  it('uten mp (ingen totalvekt/egenvekt utfylt ennå): en forklaring i stedet for tall', () => {
+    expect(sandbox.taBelastningHTML('')).toContain('Skriv inn tillatt totalvekt og egenvekt');
+  });
+  it('taMangler: totalvekt og egenvekt er påkrevd (ikke lenger mp direkte)', () => {
+    const uten = sandbox.taMangler('styrketest', 'TEST', { dato: '2026-12-15', saknr: '2026-001', bilmerke: 'KIA', chassis: 'X' });
+    expect(uten).toContain('Tillatt totalvekt (kg)');
+    expect(uten).toContain('Egenvekt (kg)');
+    expect(uten).not.toContain('Maksimum nyttelast mp (kg) - regnes ut fra totalvekt og egenvekt');
+  });
+  it('taMangler: egenvekt over totalvekt (negativ nyttelast) gir en tydelig feil', () => {
+    const m = sandbox.taMangler('styrketest', 'TEST', { dato: '2026-12-15', saknr: '2026-001', bilmerke: 'KIA', chassis: 'X', totalvekt: '2500', egenvekt: '3100' });
+    expect(m).toContain('Tillatt totalvekt og egenvekt må gi en nyttelast over 0');
   });
 });
 
@@ -183,7 +213,8 @@ describe('styrketest: to faser fra kladd til ferdig PDF', () => {
   async function lagKladd() {
     sandbox.taNy('styrketest');
     fyllDom({ modell: 'TEST - VW ID. Buzz', bilmerke: 'Volkswagen', typekode: 'EB', kommersieltNavn: 'ID.Buzz', antallDorer: '5',
-      lengde: '4712', bredde: '1985', hoyde: '1909', mp: '600', chassis: 'TESTWXYZ0000000B1' });
+      lengde: '4712', bredde: '1985', hoyde: '1909', totalvekt: '3100', egenvekt: '2500', chassis: 'TESTWXYZ0000000B1' });
+    sandbox.taOppdaterNyttelast(); // mp = totalvekt - egenvekt = 600, slik en ekte bruker opplever det
     expect(await sandbox.taLagreKladd()).toBe(true);
     return skjema().id;
   }

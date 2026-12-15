@@ -8,9 +8,11 @@
 // Fabrikantattesten deler krav-rad-logikken og tegningen med dem (tegnFabrikantattestPDF m.fl.).
 //
 //  * Styrketest (Henrik: «når man velger lag styrketest så blir den lagret under styrketest ... jeg skal skrive inn de ulike
-//    målene og det jeg skal få igjen da av den er hvor mye jeg skal belaste veggen»): to faser. (1) Mål og maks nyttelast (mp)
-//    → appen viser med en gang hvor mange kg veggen skal belastes med (styrkeTestVerdier), lagres som kladd. (2) Etter den
-//    fysiske testen: faktisk belastning, målt deformasjon og bilder → «Fullfør og lag PDF».
+//    målene og det jeg skal få igjen da av den er hvor mye jeg skal belaste veggen»): to faser. (1) Mål, tillatt totalvekt og
+//    egenvekt → maksimum nyttelast (mp) REGNES UT (mp = totalvekt - egenvekt, Henrik 15.12: «total vekt minus selvevekta på
+//    kjøretøyet», taOppdaterNyttelast), feltet er skrivebeskyttet; appen viser med en gang hvor mange kg veggen skal belastes
+//    med (styrkeTestVerdier), lagres som kladd. (2) Etter den fysiske testen: faktisk belastning, målt deformasjon og bilder
+//    → «Fullfør og lag PDF».
 //  * Airbagtest: fritekst for Testing/Resultat/Konklusjon og bilder.
 //  * Fabrikantattest: modell-attest med referansekjøretøy skrevet inn for hånd; krav-radene kommer fra VEGVESEN_MODELLER.
 //  * Vektfordeling: BEVISST et rent utfyllingsskjema (ingen akseltrykk-beregning i appen): Henrik skriver inn sluttverdiene.
@@ -60,7 +62,9 @@ const TA_FELT = {
   styrketest: [
     { k: 'dato', l: 'Dato', t: 'dato' }, { k: 'saknr', l: 'Sak.nr' },
     ...TA_KJORETOY_FELT,
-    { k: 'mp', l: 'Maksimum nyttelast mp (kg)', t: 'tall' },
+    { k: 'totalvekt', l: 'Tillatt totalvekt (kg)', t: 'tall' },
+    { k: 'egenvekt', l: 'Egenvekt (kg)', t: 'tall' },
+    { k: 'mp', l: 'Maksimum nyttelast mp (kg) - regnes ut fra totalvekt og egenvekt', t: 'auto' },
     { k: 'chassis', l: 'Understellnummer på testkjøretøyet' },
     { k: 'beskrivelse', l: 'Avsnitt (fet skrift i rapporten)', t: 'lang', std: STYRKE_BESKRIVELSE_STD },
   ],
@@ -128,12 +132,12 @@ const TA_BILDEGRUPPER = {
 };
 // Påkrevde felt før PDF-en kan lages (modell kreves alltid).
 const TA_PAKREVD = {
-  styrketest: ['dato', 'saknr', 'bilmerke', 'mp', 'chassis', 'belastning1', 'deformasjon1', 'belastning2', 'deformasjon2'],
+  styrketest: ['dato', 'saknr', 'bilmerke', 'totalvekt', 'egenvekt', 'chassis', 'belastning1', 'deformasjon1', 'belastning2', 'deformasjon2'],
   airbagtest: ['dato', 'saknr', 'bilmerke', 'chassis', 'testing', 'resultat', 'konklusjon'],
   fabrikantattest: ['kravModell', 'fabrikantNavn'],
   vektfordeling: ['P', 'P1', 'P2', 'M', 'M1', 'M2', 'n', 'a', 'b', 'c', 'd', 'nyttelast0', 'nyttelast1', 'nyttelast2'],
 };
-const TA_TALLKREV = { styrketest: ['mp', 'belastning1', 'deformasjon1', 'belastning2', 'deformasjon2'], vektfordeling: TA_PAKREVD.vektfordeling };
+const TA_TALLKREV = { styrketest: ['totalvekt', 'egenvekt', 'belastning1', 'deformasjon1', 'belastning2', 'deformasjon2'], vektfordeling: TA_PAKREVD.vektfordeling };
 
 // ── Tilstand ──────────────────────────────────────────────────────────────────────────────────────────────
 let taAktivType = 'styrketest';
@@ -240,7 +244,10 @@ function taMangler(type, modell, data) {
     const ikkeTall = !tom && (TA_TALLKREV[type] || []).includes(k) && !Number.isFinite(taTall(v));
     if (tom || ikkeTall) mangler.push((f && f.l) || k);
   });
-  if (type === 'styrketest' && data && String(data.mp || '').trim() && !styrkeTestVerdier(data.mp)) mangler.push('Maksimum nyttelast må være over 0');
+  if (type === 'styrketest' && data) {
+    const tv = taTall(data.totalvekt), ev = taTall(data.egenvekt);
+    if (Number.isFinite(tv) && Number.isFinite(ev) && !styrkeTestVerdier(tv - ev)) mangler.push('Tillatt totalvekt og egenvekt må gi en nyttelast over 0');
+  }
   if (type === 'fabrikantattest' && data && data.kravModell && !VEGVESEN_MODELLER.some(m => m.navn === data.kravModell)) mangler.push('Krav-tabell fra modell (ukjent modell)');
   return mangler;
 }
@@ -317,7 +324,7 @@ function renderTesterAttester() {
   }).join('')}</div>`;
   const feil = taLasteFeil ? `<div class="card" style="border-color:#ef4444;color:#fca5a5;margin-bottom:12px">Kunne ikke hente dokumentene: ${taEsc(taLasteFeil)}</div>` : '';
   el.innerHTML = faner + feil + (taSkjema ? taSkjemaHTML() : taListeHTML());
-  if (taSkjema && taSkjema.type === 'styrketest') taOppdaterBelastning();
+  if (taSkjema && taSkjema.type === 'styrketest') taOppdaterNyttelast();
 }
 
 function taListeHTML() {
@@ -354,7 +361,7 @@ function taFeltHTML(f, data, last) {
   const v = data[f.k] == null ? '' : data[f.k];
   const id = 'ta_f_' + f.k;
   const dis = last ? ' disabled' : '';
-  const paa = f.k === 'mp' ? ' oninput="taOppdaterBelastning()"' : '';
+  const paa = (f.k === 'totalvekt' || f.k === 'egenvekt') ? ' oninput="taOppdaterNyttelast()"' : '';
   let inn;
   if (f.t === 'lang') inn = `<textarea id="${id}" rows="4"${dis}>${taEsc(v)}</textarea>`;
   else if (f.t === 'dato') inn = `<input id="${id}" type="date" value="${taEsc(v)}"${dis}>`;
@@ -362,7 +369,8 @@ function taFeltHTML(f, data, last) {
     const valg = f.valg === 'kravmodeller' ? [['', '- velg -'], ...VEGVESEN_MODELLER.map(m => [m.navn, m.navn])] : f.valg;
     const paaEndring = f.k === 'kravModell' ? ' onchange="taFabrikantModellValgt()"' : '';
     inn = `<select id="${id}"${dis}${paaEndring}>${valg.map(([verdi, tekst]) => `<option value="${taEsc(verdi)}"${String(v) === verdi ? ' selected' : ''}>${taEsc(tekst)}</option>`).join('')}</select>`;
-  } else inn = `<input id="${id}" value="${taEsc(v)}"${f.t === 'tall' ? ' inputmode="decimal"' : ''}${dis}${paa}>`;
+  } else if (f.t === 'auto') inn = `<input id="${id}" value="${taEsc(v)}" inputmode="decimal" disabled title="Regnes ut fra tillatt totalvekt og egenvekt">`;
+  else inn = `<input id="${id}" value="${taEsc(v)}"${f.t === 'tall' ? ' inputmode="decimal"' : ''}${dis}${paa}>`;
   const bred = f.t === 'lang' ? ' style="grid-column:1/-1"' : '';
   return `<div class="felt-wrap"${bred}><label for="${id}">${taEsc(f.l)}</label>${inn}</div>`;
 }
@@ -419,10 +427,10 @@ function taSkjemaHTML() {
   </div>`;
 }
 
-// Den store, tydelige beskjeden om hvor mye veggen skal belastes med (oppdateres mens mp skrives).
+// Den store, tydelige beskjeden om hvor mye veggen skal belastes med (oppdateres når totalvekt/egenvekt skrives, se taOppdaterNyttelast).
 function taBelastningHTML(mp) {
   const v = styrkeTestVerdier(mp);
-  if (!v) return '<div class="small muted">Skriv inn maksimum nyttelast (mp), så vises hvor mye skilleveggen skal belastes med.</div>';
+  if (!v) return '<div class="small muted">Skriv inn tillatt totalvekt og egenvekt, så regnes nyttelasten (mp) ut og vises hvor mye skilleveggen skal belastes med.</div>';
   return `<div class="small" style="color:#fde68a;font-weight:700;letter-spacing:.3px">DU SKAL BELASTE SKILLEVEGGEN MED MINST</div>
     <div style="display:flex;gap:18px;flex-wrap:wrap;margin-top:6px">
       <div><div class="small muted">Test type 1 (0,5 x mp)</div><div style="font-size:28px;font-weight:800">${taFmtTall(v.type1.kg)} kg</div><div class="small muted">${taFmtTusen(v.type1.newton)} N</div></div>
@@ -435,6 +443,16 @@ function taOppdaterBelastning() {
   const el = document.getElementById('ta_f_mp');
   const mp = el && el.value !== undefined ? el.value : (taSkjema && taSkjema.data && taSkjema.data.mp);
   boks.innerHTML = taBelastningHTML(mp);
+}
+// Nyttelast (mp) = tillatt totalvekt - egenvekt (Henrik 15.12: «total vekt minus selvevekta på kjøretøyet»). Skriver det
+// utregnede tallet inn i det (skrivebeskyttede) mp-feltet, og oppdaterer så belastning-boksen fra det.
+function taOppdaterNyttelast() {
+  const mpEl = document.getElementById('ta_f_mp');
+  if (!mpEl) return;
+  const tvEl = document.getElementById('ta_f_totalvekt'), evEl = document.getElementById('ta_f_egenvekt');
+  const tv = taTall(tvEl && tvEl.value), ev = taTall(evEl && evEl.value);
+  mpEl.value = (Number.isFinite(tv) && Number.isFinite(ev)) ? String(Math.round((tv - ev) * 100) / 100) : '';
+  taOppdaterBelastning();
 }
 
 // Leser skjemaet inn i taSkjema (felt som ikke finnes i DOM-en beholder verdien sin).
