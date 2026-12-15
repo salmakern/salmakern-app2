@@ -935,9 +935,37 @@ async function genVektfordelingPDF(o, P, P1, P2, M, M1, M2, geometri) {
 
 // ── Fabrikantattest ─────────────────────────────────────────────────────────
 
-async function genFabrikantattestPDF(o, endringP, endringVogntog, egenvektUt) {
-  const vegvesenModell = vegvesenFinnModell(o.merke, o.modell);
-  const erBrukt = !!o.ombygging?.bruktKjoretoy;
+// Delt mellom per-ordre-attesten (genFabrikantattestPDF under) og modell-attesten på siden «Tester og attester»
+// (js/tester-attester.js, 2026-12-15). Krav-rad-logikken og selve tegningen finnes bare ÉN gang, så de to aldri kan drive fra
+// hverandre: hvilke krav-rader som vises (F7 utelates for Brukt), modellens unntak i «Andre endringer» for Brukt (Rexton), og
+// hele PDF-oppsettet.
+// "F7 Fabrikasjonsplate" utelates ALLTID for Brukt Kjøretøy - bekreftet på tvers av alle 6 modellene som har ekte Brukt
+// Kjøretøy-referansedokumenter 2026-09-23 (ingen ny fabrikasjonsplate festes på en bil som allerede er registrert).
+function fabrikantattestKravRaderVises(vegvesenModell, erBrukt) {
+  return erBrukt ? vegvesenModell.kravRader.filter(([kode]) => kode !== 'F7') : vegvesenModell.kravRader;
+}
+// Modellspesifikt avvik for Brukt Kjøretøy (kun KGM Rexton pr. 2026-09-23, se andreEndringerBruktEkstra/Ekskluder på
+// VEGVESEN_MODELLER) - de fleste modeller har ingen av feltene satt, og da er dette en no-op.
+function fabrikantattestAndreEndringer(endrRader, vegvesenModell, erBrukt) {
+  if (!erBrukt) return endrRader;
+  const ekskluder = vegvesenModell.andreEndringerBruktEkskluder || [];
+  let rader = endrRader.filter(([label]) => !ekskluder.includes(label));
+  if (vegvesenModell.andreEndringerBruktEkstra) rader = [...vegvesenModell.andreEndringerBruktEkstra, ...rader];
+  return rader;
+}
+// Særlig anmerkning er en fast streng for de fleste modeller, men en funksjon av o for Defender/Discovery 5
+// (avhenger av AD-huken i Utstyr->Ved ankomst, se VEGVESEN_MODELLER).
+function fabrikantattestSaerligAnmerkning(vegvesenModell, o) {
+  return typeof vegvesenModell.saerligAnmerkning === 'function'
+    ? vegvesenModell.saerligAnmerkning(o)
+    : vegvesenModell.saerligAnmerkning;
+}
+
+// Tegner selve attesten. inn = { tittelModell, erBrukt, fabrikant1: {navn, adresse[]}, kjoretoy: {type, variant, versjon,
+// chassis}, typegodkjenning, kravRader (allerede filtrert, fabrikantattestKravRaderVises), endrRader (ferdige rader,
+// fabrikantattestAndreEndringer), saerligAnmerkning (tekst eller tom), dato (Date, valgfri: i dag) }.
+async function tegnFabrikantattestPDF(inn) {
+  const erBrukt = !!inn.erBrukt;
   const { PDFDocument, StandardFonts, rgb } = PDFLib;
   const pdfDoc = await PDFDocument.create();
   const font = await pdfDoc.embedFont(StandardFonts.Helvetica);
@@ -969,7 +997,7 @@ async function genFabrikantattestPDF(o, endringP, endringVogntog, egenvektUt) {
 
   let y = HOYDE - 40;
   page.drawText('FABRIKANTATTEST', { x: vX, y, size: 13, font: fontBold });
-  page.drawText(`${o.merke||''} ${o.modell||''}`.trim(), { x: vX+220, y, size: 13, font: fontBold });
+  page.drawText(inn.tittelModell || '', { x: vX+220, y, size: 13, font: fontBold });
   y -= 24;
 
   // Fabrikant 1 / Kjøretøyet / Typegodkjenning
@@ -978,9 +1006,10 @@ async function genFabrikantattestPDF(o, endringP, endringVogntog, egenvektUt) {
   page.drawText('KJØRETØYET', { x: kol2X, y, size: 9, font: fontBold });
   page.drawText('TYPEGODKJENNING', { x: kol3X, y, size: 9, font: fontBold });
   y -= 13;
-  tekstLinjer(kol1X, y, [vegvesenModell.fabrikant1.navn, ...vegvesenModell.fabrikant1.adresse]);
-  tekstLinjer(kol2X, y, [`Type:  ${o.type||''}`, `Variant:  ${o.variant||''}`, `Versjon:  ${o.versjon||''}`, `Understellnummer:  ${o.chassis||''}`]);
-  tekstLinjer(kol3X, y, [o.typegodkjenning || '']);
+  const kj = inn.kjoretoy || {};
+  tekstLinjer(kol1X, y, [inn.fabrikant1.navn, ...inn.fabrikant1.adresse]);
+  tekstLinjer(kol2X, y, [`Type:  ${kj.type||''}`, `Variant:  ${kj.variant||''}`, `Versjon:  ${kj.versjon||''}`, `Understellnummer:  ${kj.chassis||''}`]);
+  tekstLinjer(kol3X, y, [inn.typegodkjenning || '']);
   y -= 4*11 + 10;
 
   // Brukt Kjøretøy: en allerede registrert bil får ikke en ny "fabrikant 2" i
@@ -1008,11 +1037,8 @@ async function genFabrikantattestPDF(o, endringP, endringVogntog, egenvektUt) {
   });
   y -= hodeHoyde;
   const kravRadHoyde = 26;
-  // "F7 Fabrikasjonsplate" utelates ALLTID for Brukt Kjøretøy - bekreftet på tvers av
-  // alle 6 modellene som har ekte Brukt Kjøretøy-referansedokumenter 2026-09-23 (ingen
-  // ny fabrikasjonsplate festes på en bil som allerede er registrert).
-  const kravRaderVises = erBrukt ? vegvesenModell.kravRader.filter(([kode]) => kode !== 'F7') : vegvesenModell.kravRader;
-  kravRaderVises.forEach(([l1a,l1b,kravniva,testrapp,testnr,utarbeidet]) => {
+  // F7-filtreringen for Brukt Kjøretøy er gjort av kalleren (fabrikantattestKravRaderVises).
+  inn.kravRader.forEach(([l1a,l1b,kravniva,testrapp,testnr,utarbeidet]) => {
     ramme(vX, y-kravRadHoyde, tabellBredde, kravRadHoyde);
     kravKolBredder.forEach((b,i) => { if (i>0) ramme(kravKolX[i], y-kravRadHoyde, 0.01, kravRadHoyde); });
     tekstLinjer(kravKolX[0]+3, y-9, [l1a, l1b], 8, 10);
@@ -1038,32 +1064,8 @@ async function genFabrikantattestPDF(o, endringP, endringVogntog, egenvektUt) {
     page.drawText(t, { x: endrKolX[i]+3, y: y-9, size: 8, font: fontBold });
   });
   y -= hodeHoyde;
-  // Inn-verdiene for totalvekt/vogntogvekt hentes fra ordrens egen Vekter -> Ved ankomst
-  // (IKKE et fast modell-tall) - bekreftet av Henrik 2026-09-14: "alt må hentes fra
-  // vekter". Ut = Endring (samme kg trukket fra som i Vektfordeling, se endringP/endringVogntog).
-  const innTotalvekt = parseFloat(String(o.vekter?.totalvekt?.a||'').replace(',','.')) || 0;
-  const sitteplasser = vegvesenModell.antallSitteplasser(o);
-  const varerommetUtMm = Math.round(vegvesenModell.geometri.d * 1000) + 'mm';
-  // Varerommets lengde FØR ombygging skal alltid vises som bare "-" (bekreftet eksplisitt
-  // av Henrik 2026-10-01 - en tidligere antagelse om at denne skulle vise en reell
-  // per-modell måling for enkelte modeller var feil, se git-historikk).
-  const varerommetInnMm = '-';
-  let endrRader = [
-    ['Egenvekt', vegvesenFmtKg(o.egenvektCoc||0)+'kg', vegvesenFmtKg(egenvektUt)+'kg', 'Vektfordelingsskjema', 'Telemark Salmakerverksted'],
-    ['Tillatt totalvekt', vegvesenFmtKg(innTotalvekt)+'kg', vegvesenFmtKg(endringP)+'kg', 'Egenerklæring', 'Telemark Salmakerverksted'],
-    fabrikantattestVogntogRad(o, endringVogntog),
-    ['Karosserikode', 'AC', 'BB', 'Egenerklæring', 'Telemark Salmakerverksted'],
-    ['Antall sitteplasser', sitteplasser.inn, sitteplasser.ut, 'Egenerklæring', 'Telemark Salmakerverksted'],
-    ['Varerommets lengde', varerommetInnMm, varerommetUtMm, 'Egenerklæring', 'Telemark Salmakerverksted']
-  ];
-  // Modellspesifikt avvik for Brukt Kjøretøy (kun KGM Rexton pr. 2026-09-23, se
-  // andreEndringerBruktEkstra/Ekskluder på VEGVESEN_MODELLER) - de fleste modeller har
-  // ingen av feltene satt, og linjen under blir da en no-op.
-  if (erBrukt) {
-    const ekskluder = vegvesenModell.andreEndringerBruktEkskluder || [];
-    endrRader = endrRader.filter(([label]) => !ekskluder.includes(label));
-    if (vegvesenModell.andreEndringerBruktEkstra) endrRader = [...vegvesenModell.andreEndringerBruktEkstra, ...endrRader];
-  }
+  // Radene er bygget av kalleren (inkl. modellens Brukt-unntak via fabrikantattestAndreEndringer).
+  const endrRader = inn.endrRader;
   // Radhøyde økt (var 13.5, kun plass til én linje) og tekst brytes nå om i stedet for å
   // flyte utenfor cellen - samme fiks som Krav-tabellen over. Nødvendig etter at kolonnene
   // ble delt med Krav-tabellen: "Utarbeidet av" sin bredde (100, var 115 kun her) er nå for
@@ -1079,11 +1081,7 @@ async function genFabrikantattestPDF(o, endringP, endringVogntog, egenvektUt) {
   page.drawText('Disse kravområdene bekreftes oppfylt i henhold til', { x: vX, y, size: 9, font }); y -= 12;
   page.drawText('Forskrift om godkjenning av bil og tilhenger til bil - FOR-2022-06-28-1233.', { x: vX, y, size: 9, font }); y -= 20;
 
-  // saerligAnmerkning er en fast streng for de fleste modeller, men en funksjon av o
-  // for Defender (avhenger av AD-huken i Utstyr->Ved ankomst, se VEGVESEN_MODELLER).
-  const saerligAnmerkningTekst = typeof vegvesenModell.saerligAnmerkning === 'function'
-    ? vegvesenModell.saerligAnmerkning(o)
-    : vegvesenModell.saerligAnmerkning;
+  const saerligAnmerkningTekst = inn.saerligAnmerkning;
   if (saerligAnmerkningTekst) {
     page.drawText('Særlig anmerkninger', { x: vX, y, size: 9.5, font: fontBold });
     page.drawLine({ start:{x:vX,y:y-2}, end:{x:vX+90,y:y-2}, thickness:0.5, color: SORT }); y -= 13;
@@ -1092,7 +1090,7 @@ async function genFabrikantattestPDF(o, endringP, endringVogntog, egenvektUt) {
     y -= 14;
   }
 
-  page.drawText(vegvesenDatoNorsk(), { x: vX, y, size: 9.5, font }); y -= 40;
+  page.drawText(vegvesenDatoNorsk(inn.dato), { x: vX, y, size: 9.5, font }); y -= 40;
   const sigBytes = await vegvesenLastAsset('assets/signatur-jbs.png');
   const sigImg = await pdfDoc.embedPng(sigBytes);
   const sigBredde = 90, sigHoyde = sigImg.height * (sigBredde / sigImg.width);
@@ -1106,6 +1104,41 @@ async function genFabrikantattestPDF(o, endringP, endringVogntog, egenvektUt) {
   });
 
   return pdfDoc.save();
+}
+
+// Per-ordre-attesten (Vegvesen-dokumentene på en ordre). Bygger inn-dataene fra ordren og tegner med den delte
+// tegnFabrikantattestPDF (oppførselen er uendret fra før 2026-12-15, se test/fabrikantattest-delt.test.js).
+async function genFabrikantattestPDF(o, endringP, endringVogntog, egenvektUt) {
+  const vegvesenModell = vegvesenFinnModell(o.merke, o.modell);
+  const erBrukt = !!o.ombygging?.bruktKjoretoy;
+  // Inn-verdiene for totalvekt/vogntogvekt hentes fra ordrens egen Vekter -> Ved ankomst
+  // (IKKE et fast modell-tall) - bekreftet av Henrik 2026-09-14: "alt må hentes fra
+  // vekter". Ut = Endring (samme kg trukket fra som i Vektfordeling, se endringP/endringVogntog).
+  const innTotalvekt = parseFloat(String(o.vekter?.totalvekt?.a||'').replace(',','.')) || 0;
+  const sitteplasser = vegvesenModell.antallSitteplasser(o);
+  const varerommetUtMm = Math.round(vegvesenModell.geometri.d * 1000) + 'mm';
+  // Varerommets lengde FØR ombygging skal alltid vises som bare "-" (bekreftet eksplisitt
+  // av Henrik 2026-10-01 - en tidligere antagelse om at denne skulle vise en reell
+  // per-modell måling for enkelte modeller var feil, se git-historikk).
+  const varerommetInnMm = '-';
+  const endrRader = [
+    ['Egenvekt', vegvesenFmtKg(o.egenvektCoc||0)+'kg', vegvesenFmtKg(egenvektUt)+'kg', 'Vektfordelingsskjema', 'Telemark Salmakerverksted'],
+    ['Tillatt totalvekt', vegvesenFmtKg(innTotalvekt)+'kg', vegvesenFmtKg(endringP)+'kg', 'Egenerklæring', 'Telemark Salmakerverksted'],
+    fabrikantattestVogntogRad(o, endringVogntog),
+    ['Karosserikode', 'AC', 'BB', 'Egenerklæring', 'Telemark Salmakerverksted'],
+    ['Antall sitteplasser', sitteplasser.inn, sitteplasser.ut, 'Egenerklæring', 'Telemark Salmakerverksted'],
+    ['Varerommets lengde', varerommetInnMm, varerommetUtMm, 'Egenerklæring', 'Telemark Salmakerverksted']
+  ];
+  return tegnFabrikantattestPDF({
+    tittelModell: `${o.merke||''} ${o.modell||''}`.trim(),
+    erBrukt,
+    fabrikant1: vegvesenModell.fabrikant1,
+    kjoretoy: { type: o.type, variant: o.variant, versjon: o.versjon, chassis: o.chassis },
+    typegodkjenning: o.typegodkjenning || '',
+    kravRader: fabrikantattestKravRaderVises(vegvesenModell, erBrukt),
+    endrRader: fabrikantattestAndreEndringer(endrRader, vegvesenModell, erBrukt),
+    saerligAnmerkning: fabrikantattestSaerligAnmerkning(vegvesenModell, o)
+  });
 }
 
 // ── Melding om registrering ──────────────────────────────────────────────

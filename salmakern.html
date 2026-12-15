@@ -455,6 +455,8 @@ canvas{border:1px solid #27272a;border-radius:12px;touch-action:none;background:
         <button class="tab" onclick="showPage('mer',this)">Mer</button>
         <button class="tab" id="adminTab" style="display:none" onclick="showPage('admin',this)">Admin</button>
         <button class="tab" id="faktureringTab" style="display:none" onclick="showPage('fakturering',this)">Fakturering</button>
+        <!-- Alltid skjult: siden nås bare fra knappen «Tester og attester» i Mer (apneTesterAttester, js/tester-attester.js). -->
+        <button class="tab" id="testerTab" style="display:none" onclick="showPage('tester',this)">Tester og attester</button>
       </div>
       <div id="globalLavLagerVarsel" style="display:none"></div>
     </div>
@@ -986,6 +988,7 @@ canvas{border:1px solid #27272a;border-radius:12px;touch-action:none;background:
         <button class="btn" id="merUtstyrMaler" style="display:none" onclick="visMerUtstyrMaler()">Utstyr-maler (ankomst)</button>
         <button class="btn" id="merStandardtiderBtn" style="display:none" onclick="visMerStandardtider()">Standardtider (bil-effektivitet)</button>
         <button class="btn" id="merBiltilsynReisetiderBtn" style="display:none" onclick="visMerBiltilsynReisetider()">Reisetid pr. kontrollstasjon</button>
+        <button class="btn" id="merTesterBtn" style="display:none" onclick="apneTesterAttester()">📄 Tester og attester</button>
       </div>
 
       </div>
@@ -1261,6 +1264,16 @@ canvas{border:1px solid #27272a;border-radius:12px;touch-action:none;background:
         <input id="faktureringSok" type="search" placeholder="Søk på chassis.nr, reg.nr, kunde, kontaktperson, bil..." oninput="renderFakturering()" autocomplete="off" style="width:100%;box-sizing:border-box;margin-top:10px;background:#27272a;color:#f4f4f5;border:1px solid #3f3f46;border-radius:12px;padding:9px 12px;font-size:14px">
       </div>
       <div id="faktureringInnhold"></div>
+    </section>
+
+    <!-- ── TESTER OG ATTESTER (bare admin, js/tester-attester.js): Styrketest, Airbagtest, Fabrikantattest og Vektfordeling per MODELL ── -->
+    <section id="tester" class="page">
+      <button class="btn sm" style="margin-bottom:10px" onclick="taTilbakeTilMer()">← Mer</button>
+      <div class="card" style="margin-bottom:12px">
+        <div class="h">Tester og attester <span class="kort-admin-merke">ADMIN</span></div>
+        <div class="small muted" style="margin-top:4px">Referansedokumenter per modell (ikke knyttet til en kundeordre). En kladd kan lagres og fylles ut senere; «Fullfør og lag PDF» lager det ferdige dokumentet, som da er arkivert og ikke kan endres.</div>
+      </div>
+      <div id="testerInnhold"></div>
     </section>
 
     <!-- ── ADMIN ── -->
@@ -2105,6 +2118,7 @@ canvas{border:1px solid #27272a;border-radius:12px;touch-action:none;background:
 <script src="js/fakturering.js"></script>
 <script src="js/epost-bestilling.js"></script>
 <script src="js/montering.js"></script>
+<script src="js/tester-attester.js"></script>
 <!-- Ansatt-detalj modal -->
 <div class="modal" id="ansattDetaljModal">
   <div class="modal-box" style="max-width:520px;width:95%">

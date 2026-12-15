@@ -36,6 +36,7 @@ function showPage(id, btn) {
   if (id==='mer')      renderMer();
   if (id==='montering') renderMontering();
   if (id==='fakturering') renderFakturering();
+  if (id==='tester' && typeof renderTesterAttester === 'function') renderTesterAttester();
   if (id==='admin')    { document.getElementById('adminArkHovedView').style.display='block'; document.getElementById('adminHelsesjekkView').style.display='none'; renderAdminArk(true); }
   renderGlobalLavLagerVarsel();
 }

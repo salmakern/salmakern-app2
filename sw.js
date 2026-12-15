@@ -137,7 +137,10 @@
 // rett til fiken_kunde_rabatt - bare kategoriene som faktisk ble spurt om, aldri en gjettet 0/null for den andre
 // v125 - nytt app-ikon og favicon (2026-12-04): det røde «S» er byttet til saksa «A - Saks diagonalt, mørk» (samme valg som
 // Forhandlerportalen), skalert til 81 % så den holder seg innenfor maskable-sonen; bump så åpne PWA-er henter de nye icon-192/512.png
-const CACHE = 'salmakern-v138';
+// v139 - ny side «Tester og attester» (Mer → Administrasjon, bare admin): Styrketest, Airbagtest, Fabrikantattest og
+// Vektfordeling per MODELL (js/tester-attester.js, tabell modell_dokumenter + privat bøtte modell-dokumenter, migrasjon
+// 20261215100000 - må kjøres FØR denne klienten går ut). Fabrikantattestens krav-rader/tegning er delt med per-ordre-attesten.
+const CACHE = 'salmakern-v139';
 const BILDE_CACHE = 'salmakern-bilder-v1';
 const STATIC = [
   '/manifest.json',

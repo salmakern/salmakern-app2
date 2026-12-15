@@ -242,7 +242,8 @@ function visTomDropToast() {
 //   filSigner([url])   -> løfte som er ferdig når lenkene er signert (én forespørsel per bøtte)
 //   filHent(url)       -> fetch() av filen via signert lenke
 // Vakt: test/fil-signerte-lenker.test.js.
-const FIL_BOTTER = ['bilder', 'ordre-dokumenter', 'hms-vedlegg'];
+// modell-dokumenter (2026-12-15): PDF-er og testbilder fra «Tester og attester» (js/tester-attester.js), privat fra start.
+const FIL_BOTTER = ['bilder', 'ordre-dokumenter', 'hms-vedlegg', 'modell-dokumenter'];
 const FIL_SIGNERT_SEK = 2 * 60 * 60;        // lenken virker i 2 timer
 const FIL_GJENBRUK_MS = 90 * 60 * 1000;     // ... og gjenbrukes i 1,5 (alltid minst 30 min igjen når den deles ut)
 const FIL_VENTER_BILDE = 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==';
