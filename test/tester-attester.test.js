@@ -114,18 +114,25 @@ describe('belastningen skilleveggen skal ha (styrketest, fase 1)', () => {
     expect(sandbox.styrkeTestVerdier('-5')).toBe(null);
     expect(sandbox.styrkeTestVerdier('6oo')).toBe(null);
   });
-  it('vises stort og tydelig når totalvekt/egenvekt skrives (uten lagring): mp regnes ut som totalvekt - egenvekt', () => {
+  it('vises stort og tydelig når totalvekt/egenvekt skrives (uten lagring): mp = totalvekt - egenvekt + 50 kg margin, rundet opp til nærmeste 50', () => {
     sandbox.taNy('styrketest');
     el('ta_f_totalvekt').value = '3100';
     el('ta_f_egenvekt').value = '2500';
     sandbox.taOppdaterNyttelast();
-    expect(el('ta_f_mp').value).toBe('600');
+    expect(el('ta_f_mp').value).toBe('650'); // 3100-2500=600, +50=650 (allerede et 50-tall)
     const html = el('ta_belastning').innerHTML;
     expect(html).toContain('DU SKAL BELASTE SKILLEVEGGEN MED MINST');
-    expect(html).toContain('300 kg');
-    expect(html).toContain('180 kg');
-    expect(html).toContain('2.943 N');
+    expect(html).toContain('325 kg');
+    expect(html).toContain('195 kg');
+    expect(html).toContain('3.188 N');
     expect(falsk.rader.length).toBe(0);
+  });
+  it('margin + avrunding: 615 -> +50 = 665 -> rundes OPP til 700 (aldri ned, selv om 650 er nærmere)', () => {
+    sandbox.taNy('styrketest');
+    el('ta_f_totalvekt').value = '3085';
+    el('ta_f_egenvekt').value = '2470';
+    sandbox.taOppdaterNyttelast();
+    expect(el('ta_f_mp').value).toBe('700');
   });
   it('mp-feltet er skrivebeskyttet (regnes ut, skrives ikke inn)', () => {
     sandbox.taNy('styrketest');
@@ -135,12 +142,13 @@ describe('belastningen skilleveggen skal ha (styrketest, fase 1)', () => {
     expect(html).toMatch(/id="ta_f_totalvekt"[^>]*oninput="taOppdaterNyttelast\(\)"/);
     expect(html).toMatch(/id="ta_f_egenvekt"[^>]*oninput="taOppdaterNyttelast\(\)"/);
   });
-  it('desimaler, og ufullstendig gir tomt mp-felt', () => {
+  it('komma-desimaler i input håndteres, men avrundingen gir alltid et helt 50-tall; ufullstendig gir tomt mp-felt', () => {
     sandbox.taNy('styrketest');
     el('ta_f_totalvekt').value = '3100,5';
     el('ta_f_egenvekt').value = '2525,25';
     sandbox.taOppdaterNyttelast();
-    expect(el('ta_f_mp').value).toBe('575.25');
+    // 3100,5 - 2525,25 = 575,25; +50 = 625,25; rundes OPP til nærmeste 50 -> 650 (desimalene forsvinner i avrundingen)
+    expect(el('ta_f_mp').value).toBe('650');
     el('ta_f_egenvekt').value = '';
     sandbox.taOppdaterNyttelast();
     expect(el('ta_f_mp').value).toBe('');
@@ -152,7 +160,7 @@ describe('belastningen skilleveggen skal ha (styrketest, fase 1)', () => {
     const uten = sandbox.taMangler('styrketest', 'TEST', { dato: '2026-12-15', saknr: '2026-001', bilmerke: 'KIA', chassis: 'X' });
     expect(uten).toContain('Tillatt totalvekt (kg)');
     expect(uten).toContain('Egenvekt (kg)');
-    expect(uten).not.toContain('Maksimum nyttelast mp (kg) - regnes ut fra totalvekt og egenvekt');
+    expect(uten).not.toContain('Maksimum nyttelast mp (kg) - totalvekt minus egenvekt, + 50 kg margin, rundet opp til nærmeste 50');
   });
   it('taMangler: egenvekt over totalvekt (negativ nyttelast) gir en tydelig feil', () => {
     const m = sandbox.taMangler('styrketest', 'TEST', { dato: '2026-12-15', saknr: '2026-001', bilmerke: 'KIA', chassis: 'X', totalvekt: '2500', egenvekt: '3100' });
@@ -214,7 +222,7 @@ describe('styrketest: to faser fra kladd til ferdig PDF', () => {
     sandbox.taNy('styrketest');
     fyllDom({ modell: 'TEST - VW ID. Buzz', bilmerke: 'Volkswagen', typekode: 'EB', kommersieltNavn: 'ID.Buzz', antallDorer: '5',
       lengde: '4712', bredde: '1985', hoyde: '1909', totalvekt: '3100', egenvekt: '2500', chassis: 'TESTWXYZ0000000B1' });
-    sandbox.taOppdaterNyttelast(); // mp = totalvekt - egenvekt = 600, slik en ekte bruker opplever det
+    sandbox.taOppdaterNyttelast(); // mp = (totalvekt - egenvekt) + 50, rundet opp til nærmeste 50 = 650, slik en ekte bruker opplever det
     expect(await sandbox.taLagreKladd()).toBe(true);
     return skjema().id;
   }
@@ -222,7 +230,7 @@ describe('styrketest: to faser fra kladd til ferdig PDF', () => {
     const id = await lagKladd();
     expect(id).toMatch(/^mdok_\d{13}$/);
     const r = falsk.rader[0];
-    expect([r.type, r.status, r.modell, r.data.mp, r.opprettet_av]).toEqual(['styrketest', 'kladd', 'TEST - VW ID. Buzz', '600', 'TEST Admin']);
+    expect([r.type, r.status, r.modell, r.data.mp, r.opprettet_av]).toEqual(['styrketest', 'kladd', 'TEST - VW ID. Buzz', '650', 'TEST Admin']);
     expect(r.data.beskrivelse).toBe(app.kjor('STYRKE_BESKRIVELSE_STD'));
     expect(r.data.maksDeformasjon).toBe('300');
     expect(r.data.saknr).toBe('2026-005'); // arkivgulv 2026-004 + 1, se TA_SAKNR_ARKIV_GULV
@@ -274,14 +282,14 @@ describe('styrketest: to faser fra kladd til ferdig PDF', () => {
     expect(t).toContain('Testing av styrke på skillevegg i bil');
     expect(t).toContain('Bilmerke: Volkswagen Type: EB Kommersielt navn: ID.Buzz Antall dører: 5');
     expect(t).toContain('Dimensjoner (standard versjon): Lengde: 4712 mm. Bredde: 1985 mm. Høyde: 1909 mm.');
-    expect(t).toContain('Maksimum nyttelast(mp): 600 kg');
+    expect(t).toContain('Maksimum nyttelast(mp): 650 kg');
     expect(t).toContain('Understellnummeret på kjøretøy som ble brukt i testen: TESTWXYZ0000000B1');
-    expect(t).toContain('Test verdi Newton = 2.943 N Test verdi Kg = 300 kg');
-    expect(t).toContain('Test verdi Newton = 1.766 N Test verdi Kg = 180 kg');
+    expect(t).toContain('Test verdi Newton = 3.188 N Test verdi Kg = 325 kg');
+    expect(t).toContain('Test verdi Newton = 1.913 N Test verdi Kg = 195 kg');
     expect(t).toContain('Belastning brukt i testen 335 kg. Største deformering målt til 14mm.');
-    expect(t).toContain('Minimum belastning 300 kg. Maksimum deformering 300mm.');
+    expect(t).toContain('Minimum belastning 325 kg. Maksimum deformering 300mm.');
     expect(t).toContain('Belastning brukt i testen 270 kg. Største deformering målt til 68mm.');
-    expect(t).toContain('Minimum belastning 180 kg. Maksimum deformering 300mm.');
+    expect(t).toContain('Minimum belastning 195 kg. Maksimum deformering 300mm.');
     expect(t).toContain('Jan Børre Sigurdsen');
     expect(t).toContain('E-post: post@salmaker.as');
     // Sidetallet på side 1 er antall sider til slutt; bildene står etter teksten (den falske skriften er litt bredere enn
@@ -312,7 +320,7 @@ describe('styrketest: to faser fra kladd til ferdig PDF', () => {
     sandbox.confirm = (m) => { bekreft.push(String(m)); return false; };
     fyllDom({ belastning1: '250', deformasjon1: '14', belastning2: '270', deformasjon2: '400' });
     await sandbox.taFullfor();
-    expect(bekreft[0]).toContain('Test type 1: belastningen (250 kg) er under minimum 300 kg.');
+    expect(bekreft[0]).toContain('Test type 1: belastningen (250 kg) er under minimum 325 kg.');
     expect(bekreft[0]).toContain('Test type 2: deformeringen (400 mm) er over maksimum 300 mm.');
     expect(falsk.lagring.opplastet.some((o) => o.type === 'application/pdf')).toBe(false);
     expect(falsk.rader[0].status).toBe('kladd');

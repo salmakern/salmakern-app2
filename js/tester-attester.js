@@ -64,7 +64,7 @@ const TA_FELT = {
     ...TA_KJORETOY_FELT,
     { k: 'totalvekt', l: 'Tillatt totalvekt (kg)', t: 'tall' },
     { k: 'egenvekt', l: 'Egenvekt (kg)', t: 'tall' },
-    { k: 'mp', l: 'Maksimum nyttelast mp (kg) - regnes ut fra totalvekt og egenvekt', t: 'auto' },
+    { k: 'mp', l: 'Maksimum nyttelast mp (kg) - totalvekt minus egenvekt, + 50 kg margin, rundet opp til nærmeste 50', t: 'auto' },
     { k: 'chassis', l: 'Understellnummer på testkjøretøyet' },
     { k: 'beskrivelse', l: 'Avsnitt (fet skrift i rapporten)', t: 'lang', std: STYRKE_BESKRIVELSE_STD },
   ],
@@ -444,14 +444,16 @@ function taOppdaterBelastning() {
   const mp = el && el.value !== undefined ? el.value : (taSkjema && taSkjema.data && taSkjema.data.mp);
   boks.innerHTML = taBelastningHTML(mp);
 }
-// Nyttelast (mp) = tillatt totalvekt - egenvekt (Henrik 15.12: «total vekt minus selvevekta på kjøretøyet»). Skriver det
-// utregnede tallet inn i det (skrivebeskyttede) mp-feltet, og oppdaterer så belastning-boksen fra det.
+// Nyttelast (mp) = tillatt totalvekt - egenvekt (Henrik 15.12: «total vekt minus selvevekta på kjøretøyet»), PLUSS 50 kg
+// sikkerhetsmargin, rundet OPP til nærmeste 50 kg (Henrik 15.12: «legger på 50 kg og runder [opp] til nærmeste 50 på
+// nyttelasten» - bekreftet «alltid rund OPP», aldri ned, uansett hvor det rå tallet + 50 havner). Skriver det utregnede
+// tallet inn i det (skrivebeskyttede) mp-feltet, og oppdaterer så belastning-boksen fra det.
 function taOppdaterNyttelast() {
   const mpEl = document.getElementById('ta_f_mp');
   if (!mpEl) return;
   const tvEl = document.getElementById('ta_f_totalvekt'), evEl = document.getElementById('ta_f_egenvekt');
   const tv = taTall(tvEl && tvEl.value), ev = taTall(evEl && evEl.value);
-  mpEl.value = (Number.isFinite(tv) && Number.isFinite(ev)) ? String(Math.round((tv - ev) * 100) / 100) : '';
+  mpEl.value = (Number.isFinite(tv) && Number.isFinite(ev)) ? String(Math.ceil((tv - ev + 50) / 50) * 50) : '';
   taOppdaterBelastning();
 }
 

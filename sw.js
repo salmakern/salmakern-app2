@@ -140,7 +140,9 @@
 // v139 - ny side «Tester og attester» (Mer → Administrasjon, bare admin): Styrketest, Airbagtest, Fabrikantattest og
 // Vektfordeling per MODELL (js/tester-attester.js, tabell modell_dokumenter + privat bøtte modell-dokumenter, migrasjon
 // 20261215100000 - må kjøres FØR denne klienten går ut). Fabrikantattestens krav-rader/tegning er delt med per-ordre-attesten.
-const CACHE = 'salmakern-v140';
+// v140 - Styrketest: maksimum nyttelast (mp) regnes ut fra totalvekt og egenvekt i stedet for å tastes inn.
+// v141 - Styrketest: mp-utregningen legger på 50 kg sikkerhetsmargin og runder alltid OPP til nærmeste 50.
+const CACHE = 'salmakern-v141';
 const BILDE_CACHE = 'salmakern-bilder-v1';
 const STATIC = [
   '/manifest.json',
