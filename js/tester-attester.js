@@ -185,11 +185,16 @@ function styrkeTestVerdier(mp) {
   };
 }
 
+// Papirarkivets høyeste reelle sak.nr FØR appen tok over, kartlagt 2026-12-15 (Henrik: fortsett den gamle serien, ikke start på
+// nytt). Gjelder bare det året - 2027 og senere starter på 001 som før, siden arkivet ikke har tall for dem.
+const TA_SAKNR_ARKIV_GULV = { '2026': 4 };
+
 // Neste sak.nr for i år: <år>-<løpenr, 3 siffer>, høyeste løpenr blant styrketestene og airbagtestene i appen + 1 (de deler
-// nummerserie i originalene: 2024-003 styrke, 2024-011 airbag). Eldre rapporter som bare finnes på serveren telles IKKE.
+// nummerserie i originalene: 2024-003 styrke, 2024-011 airbag). Eldre rapporter som bare finnes på serveren telles IKKE,
+// bortsett fra arkivgulvet over.
 function taForeslaSaknr(naa) {
   const aar = String((naa || new Date()).getFullYear());
-  let maks = 0;
+  let maks = TA_SAKNR_ARKIV_GULV[aar] || 0;
   (taDokumenter || []).forEach(r => {
     const m = /^(\d{4})-(\d+)$/.exec(String((r.data && r.data.saknr) || '').trim());
     if (m && m[1] === aar) maks = Math.max(maks, parseInt(m[2], 10));

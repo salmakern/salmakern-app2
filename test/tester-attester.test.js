@@ -194,7 +194,7 @@ describe('styrketest: to faser fra kladd til ferdig PDF', () => {
     expect([r.type, r.status, r.modell, r.data.mp, r.opprettet_av]).toEqual(['styrketest', 'kladd', 'TEST - VW ID. Buzz', '600', 'TEST Admin']);
     expect(r.data.beskrivelse).toBe(app.kjor('STYRKE_BESKRIVELSE_STD'));
     expect(r.data.maksDeformasjon).toBe('300');
-    expect(r.data.saknr).toMatch(/^\d{4}-001$/);
+    expect(r.data.saknr).toBe('2026-005'); // arkivgulv 2026-004 + 1, se TA_SAKNR_ARKIV_GULV
   });
   it('uten modell lagres ingenting', async () => {
     sandbox.taNy('styrketest');
@@ -231,7 +231,7 @@ describe('styrketest: to faser fra kladd til ferdig PDF', () => {
     await sandbox.taFullfor();
     const r = falsk.rader[0];
     expect(r.status).toBe('ferdig');
-    expect(r.pdf_storage_path).toMatch(new RegExp('^' + id + '/\\d+_Styrketest_-_TEST_-_VW_ID._Buzz_-_\\d{4}-001\\.pdf$'));
+    expect(r.pdf_storage_path).toMatch(new RegExp('^' + id + '/\\d+_Styrketest_-_TEST_-_VW_ID._Buzz_-_2026-005\\.pdf$')); // arkivgulv 2026-004 + 1
     const pdfOpp = falsk.lagring.opplastet.find((o) => o.type === 'application/pdf');
     expect(pdfOpp.bucket).toBe('modell-dokumenter');
     expect(pdfOpp.sti).toBe(r.pdf_storage_path);
