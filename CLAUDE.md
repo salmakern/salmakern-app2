@@ -1297,6 +1297,18 @@ sjekklista fylles ut; gamle ordrer beholder avkrysningen. Alt i `js/skal-paa-bil
     som når et produkt forsvinner fra lista). Vakt: samme testfil, to tester lagt om/til (sjekklistepunktet gir ikke lenger tekst, men trekker fortsatt
     lager og fakturalinje; `toggleUtstyrPunkt` på et sjekklistepunkt rører ikke «Skal ha etter visning»), full suite 2419/2419 grønn. `sw.js` CACHE v127.
     **Ikke sett i en innlogget nettleser.**
+  - **EV9s Panorama glasstak (501/Takluke) er unntatt igjen (2026-12-16, Henrik: «står det ikke 501 i utstyr etter visning på kia ev9»):**
+    7.12-fiksen over var for bred - den tok bort ALLE sjekkliste-styrte produkter uansett modell, men 501/panorama på EV9 har en EGEN, ELDRE
+    avgjørelse (Henrik 2026-09-24, FØR «Skal på bilen» fantes - se `js/ansatte-utstyr.js`: «må fortsatt havne i utstyr - skal ha etter visning
+    både der og i fiken», ulikt alle andre sjekkliste-styrte modeller/produkter som samme dag ble bestemt KUN fikenLinjer). 7.12-fiksen rev
+    utilsiktet opp igjen den avgjørelsen sammen med Geländewagen-saken den faktisk gjaldt. Rettet med en navngitt unntaksliste
+    `SKAL_HA_SJEKKLISTE_UNNTAK` i `js/skal-paa-bilen.js` (i dag bare `{'kia-ev9': ['501']}`; kontrollert mot ekte `portal_produkter` 16.12 at
+    dette er det ENESTE `velges_nar`-produktet på tvers av alle modeller som skal ha unntaket - 502 på EV9 og alle Geländewagen/GLS/Discovery
+    5/ID Buzz-punktene skal fortsatt KUN i fikenLinjer). `skalHaOnskedeLinjer(rader, slug)` tar nå modellens slug som andre argument.
+    Nytt EV9-produkt (eller en annen modell) som trenger samme unntak: avklar med Henrik FØR det legges til i lista - ikke en generell regel.
+    `sw.js` CACHE v142. Vakt: tre tester lagt om/til og én ny i `test/skal-paa-bilen.test.js` (GLS Airbag 402 dekker fortsatt den generelle
+    7.12-regelen). **Ikke sett i en innlogget nettleser** (klassifikatoren blokkerte en TEST-admin-opprettelse for live-verifisering tre ganger
+    på rad denne økta; rettelsen er bare verifisert mot test-riggen og ekte, lesende produksjonsdata).
 
 ## «Kun ekstrautstyr (ingen ombygging)» på bil-ordrer (2026-11-17; enklere ordre og fem statuser 2026-11-19; UTRULLET 2026-11-19 sammen med «Hengerfeste først», commit `f0ca5e8`, `sw.js` v101)
 

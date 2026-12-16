@@ -1064,24 +1064,41 @@ describe('«Skal ha etter visning» følger «Skal på bilen»', () => {
   // sjekklistepunkt («Har ved ankomst») som utløser et produkt på «Skal på bilen» sier at BILEN HAR noe fra fabrikk (f.eks. fabrikktakluke), ikke
   // at KUNDEN skal ha noe ekstra etter visningen - de to ble tidligere blandet sammen i samme fritekstfelt. Produktet står fortsatt urørt på
   // «Skal på bilen» (styrer lager og faktura som før, se egen test under).
-  it('sjekklistepunkt huket av: produktet kommer på «Skal på bilen», men ALDRI inn i «Skal ha etter visning»', async () => {
+  // Rettet 16.12.2026 (Henrik: «står det ikke 501 i utstyr etter visning på kia ev9»): EV9s Panorama glasstak (501/Takluke) er en
+  // NAVNGITT UNNTAK fra 7.12-regelen under (en egen, eldre avgjørelse fra 2026-09-24, FØR «Skal på bilen» fantes - se js/ansatte-
+  // utstyr.js: «må fortsatt havne i utstyr - skal ha etter visning både der og i fiken») - den SKAL stå i «Skal ha etter visning»,
+  // ulikt alle andre modellers sjekkliste-styrte produkter (se testen rett under, med GLS, som fortsatt følger 7.12-regelen).
+  it('EV9s Panorama glasstak (501/Takluke) er unntatt 7.12-regelen: kommer BÅDE på «Skal på bilen» OG i «Skal ha etter visning»', async () => {
     const o = bil({ ...medPanorama(), utstyr: { skalHa: '' } });
     expect(sandbox.beregnSkalPaaBilen(o).rader).toContainEqual(expect.objectContaining({ nr: '501', navn: 'Takluke', kilde: 'sjekkliste' }));
+    await synk(o);
+    expect(skalHa(o)).toBe('Takluke');
+    expect(o.utstyr.skalHaAuto).toEqual(['Takluke']);
+    o.utstyrSjekkliste[0].ok = false;
+    await synk(o);
+    expect(skalHa(o)).toBe(''); // hukes av igjen: linjen fjernes som enhver annen automatisk linje
+    expect(o.utstyr.skalHaAuto).toEqual([]);
+  });
+
+  // Den generelle 7.12-regelen (Autostrada Kongsberg AS/Mercedes-Benz Geländewagen): et sjekklistepunkt sier at BILEN HAR noe fra
+  // fabrikk (f.eks. fabrikk-airbag), ikke at KUNDEN skal ha noe ekstra etter visningen. Gjelder fortsatt for alle andre modeller/
+  // produkter enn EV9s 501 - testet her med GLS sin «Airbag» (402), som i den ekte databasen (ingen portalProdukter-rad for GLS i
+  // den delte fixturen øverst i fila, så den legges til lokalt).
+  it('andre modellers sjekklistepunkt (f.eks. GLS Airbag 402): kommer på «Skal på bilen», men ALDRI inn i «Skal ha etter visning»', async () => {
+    S.portalProdukter.push({ portal_id: 't402', type: 'tillegg', modell_slug: 'mercedes-gls', fiken_nummer: '402', nummer_status: 'ok', navn: 'Airbag 2. seterad', app_rolle: null, velges_nar: ['Airbag'] });
+    const o = bil({ merke: 'Mercedes-Benz', modell: 'GLS', utstyr_sjekkliste: [{ punkt: 'Airbag', ok: true }], utstyr: { skalHa: '' } });
+    expect(sandbox.beregnSkalPaaBilen(o).rader).toContainEqual(expect.objectContaining({ nr: '402', kilde: 'sjekkliste' }));
     await synk(o);
     expect(skalHa(o)).toBe('');
     expect(o.utstyr).not.toHaveProperty('skalHaAuto');
     expect(kall.length).toBe(0); // ingenting å lagre i utstyr-feltet
-    o.utstyrSjekkliste[0].ok = false;
-    await synk(o);
-    expect(skalHa(o)).toBe('');
-    expect(kall.length).toBe(0);
   });
 
-  it('sjekklistepunktet trekker fortsatt lager og legger fortsatt fakturalinjen, selv om teksten aldri skrives', async () => {
+  it('sjekklistepunktet (EV9 Panorama) trekker lager og legger fakturalinjen som før, uendret av unntaket over', async () => {
     const o = bil({ ...medPanorama(), ordre_status: 'ikke_paabegynt', utstyr: { skalHa: '' } });
     fake.svar.lager_trekk_oppskrift = () => ({ data: { batchId: 'batch_TEST', ikkeFunnet: 0 }, error: null });
     await synk(o);
-    expect(skalHa(o)).toBe('');
+    expect(skalHa(o)).toBe('Takluke');
     expect(fake.rpc.some((k) => k.navn === 'lager_trekk_oppskrift')).toBe(true);
     expect(fake.rpc.filter((k) => k.navn === 'oppdater_ordre_fiken_linje').map((k) => [k.args.p_produktnummer, !!k.args.p_linje])).toEqual([['501', true]]);
   });
@@ -1358,17 +1375,20 @@ describe('«Skal ha»-skrivingen koordineres med save()-køen (ingen gammel utst
     return o;
   };
 
-  it('toggleUtstyrPunkt (sjekklistepunkt): legger Takluke på «Skal på bilen», men rører aldri «Skal ha etter visning» (rettet 7.12.2026)', async () => {
+  // Rettet 16.12.2026: EV9s Panorama glasstak (501) er unntatt 7.12-regelen (se describe «Skal ha etter visning» følger «Skal på
+  // bilen»), så toggleUtstyrPunkt SKAL nå ende med en målrettet «Skal ha»-skriving også, etter at sjekkliste-lagringen (upsert) er
+  // landet (synkSkalHaFraProduktliste venter på den via save()-køen, se koordineringen over).
+  it('toggleUtstyrPunkt (sjekklistepunkt, EV9 Panorama): legger Takluke på «Skal på bilen» OG i «Skal ha etter visning»', async () => {
     const o = start({ utstyr: { skalHa: 'For hånd', skalHaBekreftet: true } });
     sandbox.toggleUtstyrPunkt(o.id, 0); // huker av Panorama glasstak: Takluke kommer på «Skal på bilen»-lista
     expect(sandbox.beregnSkalPaaBilen(o).rader).toContainEqual(expect.objectContaining({ nr: '501', kilde: 'sjekkliste' }));
-    expect(ute.map((x) => x.type)).toEqual(['upsert']); // kun selve sjekkliste-lagringen, ingen egen «Skal ha»-skriving å vente på
+    expect(ute.map((x) => x.type)).toEqual(['upsert']); // sjekkliste-lagringen sendes synkront; «Skal ha»-skrivingen venter på den
     expect(ute[0].utstyr.skalHa).toBe('For hånd');
     await landAlt();
-    expect(o.utstyr.skalHa).toBe('For hånd'); // uendret: ikke kopiert inn
-    expect(dbRad.utstyr.skalHa).toBe('For hånd');
-    expect(dbRad.utstyr.skalHaBekreftet).toBe(true); // ingen endring i «Skal ha» => bekreftelsen nullstilles ikke
-    expect(landet).toEqual(['upsert']); // ingen målrettet update kom i tillegg
+    expect(o.utstyr.skalHa).toBe('For hånd\nTakluke'); // kopiert inn etter at sjekkliste-lagringen landet
+    expect(dbRad.utstyr.skalHa).toBe('For hånd\nTakluke');
+    expect(dbRad.utstyr.skalHaBekreftet).toBe(false); // «Skal ha» endret seg => bekreftelsen nullstilles
+    expect(landet).toEqual(['upsert', 'update']);
   });
 
   it('save(id) og synk i samme synkrone blokk, uten noe annet databasekall imellom: den målrettede skrivingen venter på lagringen', async () => {

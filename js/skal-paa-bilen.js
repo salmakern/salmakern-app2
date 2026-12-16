@@ -286,10 +286,19 @@ function produktlisteManglerDeler(r) {
 // Høyst én skriving per ordre om gangen (_skalHaIGang): kommer en ny synk mens en skriving pågår, merkes ordren (_skalHaPaaNytt) og én ny runde
 // kjøres med den ferske tilstanden når skrivingen er ferdig. Uten dette kunne to update-er med ulikt innhold gå samtidig og lande i feil rekkefølge.
 const _skalHaLinje = s => String(s == null ? '' : s).replace(/\s+/g, ' ').trim();
-function skalHaOnskedeLinjer(rader) {
+// Unntak fra 7.12-regelen over («ingen sjekkliste-rad i Skal ha etter visning»): KIA EV9s Panorama glasstak (501/Takluke) ER sjekkliste-styrt,
+// men skal likevel stå i Skal ha etter visning - en EGEN, eldre avgjørelse (Henrik 2026-09-24, FØR «Skal på bilen» fantes: «må fortsatt havne i
+// utstyr - skal ha etter visning både der og i fiken», se js/ansatte-utstyr.js) som 7.12-fiksen utilsiktet rev opp igjen sammen med Geländewagen-
+// saken (Autostrada Kongsberg) den fiksen faktisk gjaldt. Samme dag (2026-09-24) bekreftet Henrik at 502 (180-stoler) og alle Geländewagen/GLS/
+// ID Buzz/Discovery 5-punktene KUN skal i fikenLinjer - de er bevisst IKKE i denne lista. Funnet 2026-12-16 (Henrik: «står det ikke 501 i utstyr
+// etter visning på kia ev9»). Nytt EV9-produkt som skal ha samme unntak: legg nummeret til i lista under etter å ha avklart det med Henrik.
+const SKAL_HA_SJEKKLISTE_UNNTAK = { [EV9_SLUG]: ['501'] };
+function skalHaOnskedeLinjer(rader, slug) {
+  const unntak = new Set(SKAL_HA_SJEKKLISTE_UNNTAK[slug] || []);
   const ut = [];
   for (const r of rader || []) {
-    if (!r || r.fjernet || r.rolle || r.kilde === 'ombygging' || r.kilde === 'sjekkliste') continue;
+    if (!r || r.fjernet || r.rolle || r.kilde === 'ombygging') continue;
+    if (r.kilde === 'sjekkliste' && !unntak.has(r.nr)) continue;
     const navn = _skalHaLinje(r.navn);
     if (!navn || /^\d+$/.test(navn)) continue;
     const linje = r.antall > 1 ? `${navn} × ${r.antall}` : navn;
@@ -332,7 +341,7 @@ async function synkSkalHaFraProduktliste(o, rader) {
   }
   const felt = document.getElementById('skalHaInput_' + o.id);
   if (felt && document.activeElement === felt) return false;
-  const onsket = skalHaOnskedeLinjer(rader);
+  const onsket = skalHaOnskedeLinjer(rader, produktlisteModell(o).slug);
   const forrige = Array.isArray(o.utstyr.skalHaAuto) ? o.utstyr.skalHaAuto.map(_skalHaLinje).filter(Boolean) : [];
   const forTekst = String(o.utstyr.skalHa || '');
   const linjer = forTekst.split('\n').map(l => l.trim()).filter(Boolean);

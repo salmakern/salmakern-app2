@@ -142,7 +142,9 @@
 // 20261215100000 - må kjøres FØR denne klienten går ut). Fabrikantattestens krav-rader/tegning er delt med per-ordre-attesten.
 // v140 - Styrketest: maksimum nyttelast (mp) regnes ut fra totalvekt og egenvekt i stedet for å tastes inn.
 // v141 - Styrketest: mp-utregningen legger på 50 kg sikkerhetsmargin og runder alltid OPP til nærmeste 50.
-const CACHE = 'salmakern-v141';
+// v142 - KIA EV9s Panorama glasstak (501/Takluke) er igjen unntatt 7.12-regelen om at sjekkliste-styrte produkter aldri skal stå
+//        i «Utstyr - Skal ha etter visning» (7.12-fiksen hadde utilsiktet også tatt bort denne, eldre, egne avgjørelsen).
+const CACHE = 'salmakern-v142';
 const BILDE_CACHE = 'salmakern-bilder-v1';
 const STATIC = [
   '/manifest.json',
