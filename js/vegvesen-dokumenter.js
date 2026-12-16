@@ -199,7 +199,8 @@ const VEGVESEN_MODELLER = [
       ['F11', 'Masser og dimensjoner', 'EU 2021/535', 'Seksjon B', 'Vektfordelingsskjema', 'Telemark Salmakerverksted'],
       ['Skilleveggens styrke', '', 'EU 2018/858', 'Punkt 3.4.2 / Annex 3', 'No. 8124392177-LE', 'TÜV NORD'],
       ['Sideairbagers konflikt', 'med skilleveggen', 'Forskrift om engangsavgift', 'Annex 4', 'No. 8124392177-LE', 'TÜV NORD'],
-      ['Støtdempertårn', '', '', 'Annex 5 og 6 / 7 og 8', 'No. 8124392177-LE', 'TÜV NORD'],
+      // Henrik 2026-12-16 (funnet via SALEA7BE5N2088245): sto feilaktig 'Annex 5 og 6 / 7 og 8'.
+      ['Støtdempertårn', '', '', 'Annex 7 og 8', 'No. 8124392177-LE', 'TÜV NORD'],
       ['Konvertering fra', 'M1 til N1', '', 'No. 8124392177-LE / Egenerklæring', '', 'TÜV NORD / Telemark Salmakerverksted']
     ],
     // saerligAnmerkning og antallSitteplasser er begge funksjoner av o for Defender
@@ -239,7 +240,8 @@ const VEGVESEN_MODELLER = [
       ['F11', 'Masser og dimensjoner', 'EU 2021/535', 'Seksjon B', 'Vektfordelingsskjema', 'Telemark Salmakerverksted'],
       ['Skilleveggens styrke', '', 'EU 2018/858', 'Punkt 3.4.2 / Annex 3', 'No. 8124392177-LR', 'TÜV NORD'],
       ['Sideairbagers konflikt', 'med skilleveggen', 'Forskrift om engangsavgift', 'Annex 4', 'No. 8124392177-LR', 'TÜV NORD'],
-      ['Støtdempertårn', '', '', 'Annex 5 og 6 / 7 og 8', 'No. 8124392177-LR', 'TÜV NORD'],
+      // Samme rettelse som Defender over (delt rad, se kommentaren der).
+      ['Støtdempertårn', '', '', 'Annex 7 og 8', 'No. 8124392177-LR', 'TÜV NORD'],
       ['Konvertering fra', 'M1 til N1', '', 'No. 8124392177-LR / Egenerklæring', '', 'TÜV NORD / Telemark Salmakerverksted']
     ],
     saerligAnmerkning: vegvesenStotdempertarnAnmerkning,

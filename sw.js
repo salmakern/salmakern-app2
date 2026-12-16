@@ -144,7 +144,9 @@
 // v141 - Styrketest: mp-utregningen legger på 50 kg sikkerhetsmargin og runder alltid OPP til nærmeste 50.
 // v142 - KIA EV9s Panorama glasstak (501/Takluke) er igjen unntatt 7.12-regelen om at sjekkliste-styrte produkter aldri skal stå
 //        i «Utstyr - Skal ha etter visning» (7.12-fiksen hadde utilsiktet også tatt bort denne, eldre, egne avgjørelsen).
-const CACHE = 'salmakern-v142';
+// v143 - Fabrikantattest, Land Rover Defender og Discovery 5: Støtdempertårn-radens referanse rettet til «Annex 7 og 8»
+//        (sto feilaktig «Annex 5 og 6 / 7 og 8»).
+const CACHE = 'salmakern-v143';
 const BILDE_CACHE = 'salmakern-bilder-v1';
 const STATIC = [
   '/manifest.json',
