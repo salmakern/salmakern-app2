@@ -149,7 +149,14 @@
 // v144 - Nytt PDF-verktøy (bare admin, Mer → Administrasjon): slå sammen PDF-er/bilder, fjerne/omorganisere sider,
 //        tegne/skrive/signere på en side, og konvertere bilde ⇄ PDF. Jobber bare med opplastede/nedlastede filer,
 //        rører ingen ordre eller database. Ny js/pdf-verktoy.js + vendor js/vendor/pdf.min.js/pdf.worker.min.js.
-const CACHE = 'salmakern-v144';
+// v145 - Trinn 1 av «redigerbare Vegvesen-tekster» (Henrik: «endre teksten som genereres, uten å be meg om kode-fiks
+//        hver gang»): ny side «Rediger Vegvesen-tekster» (Mer → Administrasjon, bare admin, js/vegvesen-tekster.js) lar
+//        admin overstyre ordlyden i Fabrikantattestens krav-tabell, celle for celle, per modell. Ny tabell
+//        vegvesen_tekster (sparsom nøkkel->tekst-overstyring; migrasjon 20261218100000 - må kjøres FØR denne klienten
+//        går ut). Gjelder BÅDE en ekte ordre og «Tester og attester» (samme delte funksjon). Er en nøkkel ikke
+//        overstyrt, brukes den hardkodede standardteksten uendret - bevist byte-for-byte likt i test/vegvesen-tekster.test.js.
+//        Egenerklæring-avsnittene er IKKE koblet til dette ennå (egen, senere jobb).
+const CACHE = 'salmakern-v145';
 const BILDE_CACHE = 'salmakern-bilder-v1';
 const STATIC = [
   '/manifest.json',

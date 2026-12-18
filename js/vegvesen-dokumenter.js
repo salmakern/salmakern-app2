@@ -135,9 +135,35 @@ function vegvesenStotdempertarnAnmerkning(o) {
     : 'Støtdempertårn er merket med delenummer: TS 095866';
 }
 
+// ── Redigerbare Vegvesen-tekster (2026-12-18, Henrik: «endre teksten som genereres, uten
+// å be meg om kode-fiks hver gang») ──────────────────────────────────────────
+// `vegvesen_tekster` (database) er en SPARSOM overstyringstabell: nøkkel -> tekst. Er en
+// nøkkel ikke der, brukes ALLTID den hardkodede standardverdien som står i koden under
+// (uendret) - dette er selve sikkerheten i opplegget: er tabellen tom (rett etter
+// utrulling, eller mislykket henting), er output BEVISLIG byte-for-byte likt som FØR denne
+// endringen, siden standard-grenen er det eksakt samme uttrykket som sto der fra før. KUN
+// selve ORDLYDEN flyttes til databasen - hvilken rad/setning som vises, og all
+// variabel-innsetting (chassis, merkeModell osv.), er og blir kode.
+// `S.vegvesenTekster` lastes i core.js (loadFromSupabase) som et nøkkel->tekst-oppslag;
+// mangler det (gammel PWA-cache, ikke lastet ennå), virker alt som før (samme fallback).
+function vegvesenTekstOverride(nokkel, standard) {
+  if (typeof S === 'undefined' || !S.vegvesenTekster) return standard;
+  const v = S.vegvesenTekster[nokkel];
+  return (v === undefined || v === null) ? standard : v;
+}
+// Fabrikantattestens krav-tabell: én nøkkel per CELLE (6 kolonner x N rader per modell),
+// slik at Henrik kan rette akkurat én feil celle (som Annex-referansen 2026-12-16) uten å
+// skrive hele raden på nytt. radIndeks er den ORIGINALE indeksen i modellens kravRader
+// (FØR F7-filtrering for Brukt Kjøretøy) - se fabrikantattestKravRaderVises - slik at
+// nøklene er stabile uansett Nytt/Brukt, og aldri kan påvirke HVILKE rader som filtreres
+// bort (F7-sjekken bruker alltid den rå, uoverstyrte kodeverdien, se der).
+function fabKravCelle(modellSlug, radIndeks, kolonneIndeks, standard) {
+  return vegvesenTekstOverride(`fab_krav_${modellSlug}_${radIndeks}_${kolonneIndeks}`, standard);
+}
+
 const VEGVESEN_MODELLER = [
   {
-    match: /\bev9\b/i, navn: 'KIA EV9',
+    match: /\bev9\b/i, navn: 'KIA EV9', slug: 'kia-ev9',
     geometri: { a: 3.100, b: 1.480, d: 2.120, cOffset: 1.75 },
     fabrikant1: { navn: 'KIA Coporation', adresse: ['12, Heolleung-ro, Seocho-gu', 'Seoul', 'Korea'] },
     // "Sideairbagers konflikt"-raden hadde "No. 812439217" (manglet et siffer) i stedet for
@@ -163,7 +189,7 @@ const VEGVESEN_MODELLER = [
     egenerklaering: (chassis, merkeModell, variant, erBrukt) => egenerklaeringAvsnitt(variant, chassis, merkeModell, erBrukt)
   },
   {
-    match: /\brexton\b/i, navn: 'KGM Rexton',
+    match: /\brexton\b/i, navn: 'KGM Rexton', slug: 'kgm-rexton',
     geometri: { a: 2.865, b: 1.430, d: 2.061, cOffset: 1.75 },
     fabrikant1: { navn: 'KGM Mobility Corp.', adresse: ['455-12, Dongsak-ro, Pyeongtaek-21', 'Gyeonggi-do', 'Korea'] },
     kravRader: [
@@ -189,7 +215,7 @@ const VEGVESEN_MODELLER = [
     egenerklaering: (chassis, merkeModell, variant, erBrukt) => egenerklaeringAvsnittRexton(chassis, merkeModell, erBrukt)
   },
   {
-    match: /defender\b/i, navn: 'Land Rover Defender',
+    match: /defender\b/i, navn: 'Land Rover Defender', slug: 'defender',
     geometri: { a: 3.022, b: 1.600, d: 1.600, cOffset: 1.94 },
     fabrikant1: { navn: 'Jaguar Land Rover Ireland Ltd', adresse: ['Abbey Road Whitley', 'Coventry CV3 4LF', 'United Kingdom'] },
     kravRader: [
@@ -225,7 +251,7 @@ const VEGVESEN_MODELLER = [
     egenerklaering: (chassis, merkeModell, variant, erBrukt) => egenerklaeringAvsnittLandRover(chassis, merkeModell, erBrukt)
   },
   {
-    match: /discovery\s*5\b/i, navn: 'Land Rover Discovery 5',
+    match: /discovery\s*5\b/i, navn: 'Land Rover Discovery 5', slug: 'discovery-5',
     geometri: { a: 2.923, b: 1.550, d: 1.860, cOffset: 1.97 },
     fabrikant1: { navn: 'Jaguar Land Rover Ireland Ltd', adresse: ['Abbey Road Whitley', 'Coventry CV3 4LF', 'United Kingdom'] },
     // De to siste radene hadde "-LE" (Defender sitt testnummer-suffiks, se der) i stedet for
@@ -249,7 +275,7 @@ const VEGVESEN_MODELLER = [
     egenerklaering: (chassis, merkeModell, variant, erBrukt) => egenerklaeringAvsnittLandRover(chassis, merkeModell, erBrukt)
   },
   {
-    match: /\bgls\b/i, navn: 'Mercedes-Benz GLS',
+    match: /\bgls\b/i, navn: 'Mercedes-Benz GLS', slug: 'mercedes-gls',
     geometri: { a: 3.135, b: 1.510, d: 2.080, cOffset: 1.88 },
     fabrikant1: { navn: 'Mercedes-Benz AG', adresse: ['DE-70372 Stuttgart', 'Germany'] },
     kravRader: [
@@ -267,7 +293,7 @@ const VEGVESEN_MODELLER = [
     egenerklaering: (chassis, merkeModell, variant, erBrukt) => egenerklaeringAvsnittMercedes(chassis, merkeModell, erBrukt)
   },
   {
-    match: /gel[aä]ndewagen/i, navn: 'Mercedes-Benz Geländewagen',
+    match: /gel[aä]ndewagen/i, navn: 'Mercedes-Benz Geländewagen', slug: 'mercedes-gelandewagen',
     geometri: { a: 2.890, b: 1.490, d: 1.620, cOffset: 1.87 },
     fabrikant1: { navn: 'Mercedes-Benz AG', adresse: ['DE-70372 Stuttgart', 'Germany'] },
     kravRader: [
@@ -285,7 +311,7 @@ const VEGVESEN_MODELLER = [
     egenerklaering: (chassis, merkeModell, variant, erBrukt) => egenerklaeringAvsnittMercedes(chassis, merkeModell, erBrukt, true)
   },
   {
-    match: /id\.?\s*buzz/i, navn: 'Volkswagen ID.Buzz',
+    match: /id\.?\s*buzz/i, navn: 'Volkswagen ID.Buzz', slug: 'vw-id-buzz',
     geometri: { a: 3.239, b: 1.180, d: 2.416, cOffset: 1.55 },
     fabrikant1: { navn: 'Volkswagen AG', adresse: ['Berliner Ring 2', '38 440 Wolfsburg', 'Germany'] },
     kravRader: [
@@ -317,7 +343,7 @@ const VEGVESEN_MODELLER = [
     // alle andre modeller. Egenerklæringsteksten var ordrett lik "standard"-malen
     // (inkl. panorama-varianten av demonterings-setningen) - ingen egen tekstfunksjon
     // trengs, samme som KIA EV9.
-    match: /land\s*cruiser\s*250/i, navn: 'Toyota Land Cruiser 250',
+    match: /land\s*cruiser\s*250/i, navn: 'Toyota Land Cruiser 250', slug: 'toyota-lc250',
     geometri: { a: 2.85, b: 1.45, d: 1.93, cOffset: 1.83 },
     fabrikant1: { navn: 'Toyota Motor Corporation', adresse: ['12, Toyota-Cho', 'Toyota City Aichi', 'Japan'] },
     kravRader: [
@@ -943,8 +969,16 @@ async function genVektfordelingPDF(o, P, P1, P2, M, M1, M2, geometri) {
 // hele PDF-oppsettet.
 // "F7 Fabrikasjonsplate" utelates ALLTID for Brukt Kjøretøy - bekreftet på tvers av alle 6 modellene som har ekte Brukt
 // Kjøretøy-referansedokumenter 2026-09-23 (ingen ny fabrikasjonsplate festes på en bil som allerede er registrert).
+// Radindeksen brukt til overstyringsnøklene (fabKravCelle) er ALLTID indeksen i den RÅ,
+// uoverstyrte vegvesenModell.kravRader - regnet ut og filtrert (F7 for Brukt) FØR cellene
+// overstyres, slik at: (1) nøklene aldri endrer seg uansett Nytt/Brukt, og (2) F7-filteret
+// alltid ser den opprinnelige kodeverdien, aldri en tekst Henrik har redigert (en overstyrt
+// "F7" ville ellers kunnet stille slå av/på filtreringen).
 function fabrikantattestKravRaderVises(vegvesenModell, erBrukt) {
-  return erBrukt ? vegvesenModell.kravRader.filter(([kode]) => kode !== 'F7') : vegvesenModell.kravRader;
+  const synlige = vegvesenModell.kravRader
+    .map((rad, i) => ({ rad, i }))
+    .filter(({ rad }) => !erBrukt || rad[0] !== 'F7');
+  return synlige.map(({ rad, i }) => rad.map((celle, j) => fabKravCelle(vegvesenModell.slug, i, j, celle)));
 }
 // Modellspesifikt avvik for Brukt Kjøretøy (kun KGM Rexton pr. 2026-09-23, se andreEndringerBruktEkstra/Ekskluder på
 // VEGVESEN_MODELLER) - de fleste modeller har ingen av feltene satt, og da er dette en no-op.

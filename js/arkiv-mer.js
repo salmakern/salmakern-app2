@@ -383,6 +383,7 @@ function renderMer() {
   merVis('merBiltilsynReisetiderBtn', erAdmin);
   merVis('merTesterBtn', erAdmin);
   merVis('merPdfVerktoyBtn', erAdmin);
+  merVis('merVegvesenTeksterBtn', erAdmin);
 
   renderBeskjeder();
   renderKontakter();

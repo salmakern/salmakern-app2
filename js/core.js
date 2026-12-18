@@ -737,7 +737,7 @@ function settPortalIngenRabattIder(res) {
 
 async function loadFromSupabase() {
   const lastStart = Date.now();
-  const [aR,oR,tR,sR,pmkR,fkaR,fkrR,ppR,pkrR,pirR] = await Promise.all([
+  const [aR,oR,tR,sR,pmkR,fkaR,fkrR,ppR,pkrR,pirR,vtR] = await Promise.all([
     db.from('ansatte').select('*').order('id'),
     hentAlleRader(() => db.from('ordrer').select('*').order('created_at').order('id')),
     hentAlleRader(() => db.from('timer_entries').select('*').order('created_at',{ascending:false}).order('id')),
@@ -752,7 +752,13 @@ async function loadFromSupabase() {
     db.from('portal_produkter').select('portal_id, type, modell_slug, variant_portal_id, fiken_nummer, nummer_status, navn, app_rolle, velges_nar, hentet_at'),
     // Forhandlerportalens rabattsatser (s08-063 fase 2): fiken-fakturer bruker dem FØR fiken_kunde_rabatt, og fakturaSjekk() må se det samme. Kun admin (RLS).
     db.from('portal_kunde_rabatt').select('kontakt_id, rabatt_standard, rabatt_ekstrautstyr, rabatt_modulsystem'),
-    hentPortalIngenRabattIder()
+    hentPortalIngenRabattIder(),
+    // Vegvesen-tekst-overstyringer (2026-12-18): sparsom nøkkel->tekst-tabell, lesbar for alle
+    // innloggede (document-generering kjører for enhver rolle, ikke bare admin - se
+    // vegvesenAutoGenererHvisKomplett). Mangler tabellen/kallet feiler: alt faller tilbake til
+    // den hardkodede standardteksten (vegvesenTekstOverride i js/vegvesen-dokumenter.js) -
+    // IKKE kritisk nok til å kaste og blokkere hele innlastingen for det.
+    db.from('vegvesen_tekster').select('nokkel, tekst')
   ]);
   // VIKTIG: må sjekkes for ALLE spørringer, ikke bare ansatte - hvis f.eks. ordre-
   // spørringen feiler forbigående (nettverksglipp, sesjonsfornyelse etter lang pause
@@ -784,6 +790,8 @@ async function loadFromSupabase() {
   S.fikenKundeRabatt = fkrR.data || [];
   if (pkrR.error) console.error('Henting av portal_kunde_rabatt feilet:', pkrR.error.message);
   S.portalKundeRabatt = pkrR.data || [];
+  if (vtR.error) console.error('Henting av Vegvesen-tekstoverstyringer feilet:', vtR.error.message);
+  S.vegvesenTekster = Object.fromEntries((vtR.data || []).map(r => [r.nokkel, r.tekst]));
   S.ansatte   = (aR.data||[]).map(a=>({...a, kanForeLonn: a.kan_fore_lonn !== false, stempletInnSiden: a.stemplet_inn_siden||null}));
   const prevOrdrer = S.ordrer ? [...S.ordrer] : [];
   const prevTimer  = S.timer  ? [...S.timer]  : [];

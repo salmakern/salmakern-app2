@@ -176,8 +176,10 @@ describe('navigasjon og tilgang', () => {
     expect(html).toMatch(/id="merTesterBtn" style="display:none" onclick="apneTesterAttester\(\)"/);
     const scripts = [...html.matchAll(/<script src="js\/([^"]+)"><\/script>/g)].map((m) => m[1]);
     // pdf-verktoy.js (2026-12-16) lastes etter tester-attester.js - se egen navigasjonstest i test/pdf-verktoy.test.js.
-    expect(scripts[scripts.length - 1]).toBe('pdf-verktoy.js');
-    expect(scripts[scripts.length - 2]).toBe('tester-attester.js');
+    // vegvesen-tekster.js (2026-12-18) lastes etter pdf-verktoy.js - se egen navigasjonstest i test/vegvesen-tekster.test.js.
+    expect(scripts[scripts.length - 1]).toBe('vegvesen-tekster.js');
+    expect(scripts[scripts.length - 2]).toBe('pdf-verktoy.js');
+    expect(scripts[scripts.length - 3]).toBe('tester-attester.js');
   });
   it('sw.js: CACHE er bumpet (minst v139)', () => {
     const v = Number(/const CACHE = 'salmakern-v(\d+)'/.exec(readFileSync(path.join(rot, 'sw.js'), 'utf8'))[1]);

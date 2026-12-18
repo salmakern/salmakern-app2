@@ -459,6 +459,8 @@ canvas{border:1px solid #27272a;border-radius:12px;touch-action:none;background:
         <button class="tab" id="testerTab" style="display:none" onclick="showPage('tester',this)">Tester og attester</button>
         <!-- Alltid skjult: siden nås bare fra knappen «PDF-verktøy» i Mer (apnePdfVerktoy, js/pdf-verktoy.js). -->
         <button class="tab" id="pdfVerktoyTab" style="display:none" onclick="showPage('pdfVerktoy',this)">PDF-verktøy</button>
+        <!-- Alltid skjult: siden nås bare fra knappen «Rediger Vegvesen-tekster» i Mer (apneVegvesenTekster, js/vegvesen-tekster.js). -->
+        <button class="tab" id="vegvesenTeksterTab" style="display:none" onclick="showPage('vegvesenTekster',this)">Vegvesen-tekster</button>
       </div>
       <div id="globalLavLagerVarsel" style="display:none"></div>
     </div>
@@ -992,6 +994,7 @@ canvas{border:1px solid #27272a;border-radius:12px;touch-action:none;background:
         <button class="btn" id="merBiltilsynReisetiderBtn" style="display:none" onclick="visMerBiltilsynReisetider()">Reisetid pr. kontrollstasjon</button>
         <button class="btn" id="merTesterBtn" style="display:none" onclick="apneTesterAttester()">📄 Tester og attester</button>
         <button class="btn" id="merPdfVerktoyBtn" style="display:none" onclick="apnePdfVerktoy()">🧰 PDF-verktøy</button>
+        <button class="btn" id="merVegvesenTeksterBtn" style="display:none" onclick="apneVegvesenTekster()">✏ Rediger Vegvesen-tekster</button>
       </div>
 
       </div>
@@ -1318,6 +1321,16 @@ canvas{border:1px solid #27272a;border-radius:12px;touch-action:none;background:
           </div>
         </div>
       </div>
+    </section>
+
+    <!-- ── REDIGER VEGVESEN-TEKSTER (bare admin, js/vegvesen-tekster.js): overstyrer ordlyden i Fabrikantattestens krav-tabell per modell ── -->
+    <section id="vegvesenTekster" class="page">
+      <button class="btn sm" style="margin-bottom:10px" onclick="vtTilbakeTilMer()">← Mer</button>
+      <div class="card" style="margin-bottom:12px">
+        <div class="h">Rediger Vegvesen-tekster <span class="kort-admin-merke">ADMIN</span></div>
+        <div class="small muted" style="margin-top:4px">Overstyrer ordlyden i Fabrikantattestens krav-tabell, per modell og celle. Gjelder BÅDE en ekte ordre og «Tester og attester» - samme tabell brukes begge steder. Et tomt felt (eller samme tekst som står i koden) regnes som «ingen overstyring», og «↺ Standard» fjerner en overstyring igjen. Disse tekstene signeres og går til Statens vegvesen - endre dem bare når du er sikker.</div>
+      </div>
+      <div id="vtInnhold"></div>
     </section>
 
     <!-- ── ADMIN ── -->
@@ -2164,6 +2177,7 @@ canvas{border:1px solid #27272a;border-radius:12px;touch-action:none;background:
 <script src="js/montering.js"></script>
 <script src="js/tester-attester.js"></script>
 <script src="js/pdf-verktoy.js"></script>
+<script src="js/vegvesen-tekster.js"></script>
 <!-- Ansatt-detalj modal -->
 <div class="modal" id="ansattDetaljModal">
   <div class="modal-box" style="max-width:520px;width:95%">

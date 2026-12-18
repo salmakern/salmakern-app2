@@ -38,6 +38,7 @@ function showPage(id, btn) {
   if (id==='fakturering') renderFakturering();
   if (id==='tester' && typeof renderTesterAttester === 'function') renderTesterAttester();
   if (id==='pdfVerktoy' && typeof renderPdfVerktoy === 'function') renderPdfVerktoy();
+  if (id==='vegvesenTekster' && typeof renderVegvesenTekster === 'function') renderVegvesenTekster();
   if (id==='admin')    { document.getElementById('adminArkHovedView').style.display='block'; document.getElementById('adminHelsesjekkView').style.display='none'; renderAdminArk(true); }
   renderGlobalLavLagerVarsel();
 }
