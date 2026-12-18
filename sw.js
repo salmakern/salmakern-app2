@@ -156,7 +156,14 @@
 //        går ut). Gjelder BÅDE en ekte ordre og «Tester og attester» (samme delte funksjon). Er en nøkkel ikke
 //        overstyrt, brukes den hardkodede standardteksten uendret - bevist byte-for-byte likt i test/vegvesen-tekster.test.js.
 //        Egenerklæring-avsnittene er IKKE koblet til dette ennå (egen, senere jobb).
-const CACHE = 'salmakern-v145';
+// v146 - Trinn 2 av «redigerbare Vegvesen-tekster»: ALLE egenerklæring-avsnitt (LandRover, Mercedes, Rexton,
+//        KIA EV9, ID.Buzz, Land Cruiser 250 - 61 nøkler) er nå også overstyrbare på samme side, under «Egenerklæring
+//        - avsnitt per modell» (tomt felt = standardtekst i koden). «vegvesenFjernMerkeplateSetning» (filteret som
+//        fjerner merkeplate-setningen for Brukt Kjøretøy) er endret fra tekst-gjenkjenning til posisjonsbasert
+//        filtrering, slik at en fritt redigert setning aldri kan slå filtreringen av/på. Ny side: oversikt over
+//        hvilke modeller som har hvilke Vegvesen-dokumenter (Henrik: «sånn at jeg kan se hvilken modell vi mangler
+//        dokumenter på»), gruppert per dokumenttype. Bevist byte-for-byte likt i test/vegvesen-tekster.test.js.
+const CACHE = 'salmakern-v146';
 const BILDE_CACHE = 'salmakern-bilder-v1';
 const STATIC = [
   '/manifest.json',

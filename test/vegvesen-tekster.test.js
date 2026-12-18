@@ -326,3 +326,158 @@ describe('vtTilbakestillRad - fjerner alle overstyringer på en rad', () => {
     expect(app.S.vegvesenTekster['fab_krav_kia-ev9_0_0']).toBe('x');
   });
 });
+
+// Oversikten «hvilke modeller har hvilke dokumenter» (Henrik 2026-12-18: «sånn at jeg kan se
+// hvilken modell vi mangler dokumenter på») - bygget fra FIKEN_OMBYGGING_MODELLER (js/ordre-detalj.js,
+// den fulle modell-lista) kryssjekket mot VEGVESEN_MODELLER og VEGVESEN_PERSONBIL. Trenger hele
+// appen (begge filene), derfor app-harness her også.
+describe('vegvesenDokumentDekning - oversikt over hvilke modeller har hvilke dokumenter', () => {
+  const app = lastApp();
+  const { sandbox } = app;
+
+  it('Egenerklæring/Vektfordeling/Fabrikantattest: nøyaktig de 8 VEGVESEN_MODELLER-modellene har det, 5 mangler', () => {
+    const d = sandbox.vegvesenDokumentDekning();
+    expect(d.hoved.har.sort()).toEqual([
+      'KGM Rexton', 'KIA EV9', 'Land Rover Defender', 'Land Rover Discovery 5',
+      'Mercedes-Benz GLS', 'Mercedes-Benz Geländewagen', 'Toyota Land Cruiser 250', 'Volkswagen ID.Buzz'
+    ].sort());
+    expect(d.hoved.mangler.sort()).toEqual([
+      'Dodge Durango', 'Mercedes-Benz EQV', 'Mercedes-Benz V-Klasse', 'Mercedes-Benz Vito', 'Toyota Land Cruiser 150'
+    ].sort());
+  });
+
+  it('Melding om registrering: alle modeller har den, ingen mangler (genereres uansett modell)', () => {
+    const d = sandbox.vegvesenDokumentDekning();
+    expect(d.melding.har.length).toBe(13);
+    expect(d.melding.mangler).toEqual([]);
+  });
+
+  it('Personbil: nøyaktig de 5 modellene i VEGVESEN_PERSONBIL har det, resten mangler', () => {
+    const d = sandbox.vegvesenDokumentDekning();
+    expect(d.personbil.har.sort()).toEqual([
+      'KIA EV9', 'Land Rover Defender', 'Land Rover Discovery 5', 'Mercedes-Benz GLS', 'Mercedes-Benz Geländewagen'
+    ].sort());
+    expect(d.personbil.mangler.sort()).toEqual([
+      'Dodge Durango', 'KGM Rexton', 'Mercedes-Benz EQV', 'Mercedes-Benz V-Klasse', 'Mercedes-Benz Vito',
+      'Toyota Land Cruiser 150', 'Toyota Land Cruiser 250', 'Volkswagen ID.Buzz'
+    ].sort());
+  });
+
+  it('vegvesenDokumentDekningHTML() viser begge lister og tittel for alle tre grupper', () => {
+    app.settMe({ id: 990001, navn: 'TEST Admin', rolle: 'admin' });
+    sandbox.renderVegvesenTekster();
+    const html = sandbox.document.getElementById('vtInnhold').innerHTML;
+    expect(html).toMatch(/Hvilke modeller har hvilke Vegvesen-dokumenter/);
+    expect(html).toMatch(/Egenerklæring, Vektfordeling og Fabrikantattest/);
+    expect(html).toMatch(/Melding om registrering/);
+    expect(html).toMatch(/Egenerklæring for ombygging TILBAKE til personbil/);
+    expect(html).toMatch(/Mercedes-Benz Vito/); // en av "mangler"-modellene er synlig i teksten
+  });
+});
+
+// ── Trinn 2: egenerklæring-avsnittene (2026-12-18) ──────────────────────────────────────
+// Samme sikkerhetsgaranti som kravRader over, nå utvidet til ALLE egenerklæringAvsnitt*-
+// funksjonene (LandRover, Mercedes, Rexton, EV9/generisk, ID.Buzz, Land Cruiser 250): er
+// S.vegvesenTekster tom (slik tabellen ER rett etter utrulling), skal hver funksjon gi
+// NØYAKTIG samme avsnitt-liste som FØR denne endringen, for alle grener (Nytt/Brukt,
+// standard/panorama, GLS/Geländewagen, hybrid/takluke-kombinasjonene på Land Cruiser 250).
+describe('egenerklaeringAvsnitt* - byte-for-byte likt FØR endringen når tabellen er tom', () => {
+  function uten_S() {
+    return loadScript('vegvesen-dokumenter.js'); // S er helt udefinert - umulig å ha noen overstyring
+  }
+  function med_tom_S() {
+    return loadScript('vegvesen-dokumenter.js', { S: { vegvesenTekster: {} } }); // S finnes, men tabellen er tom
+  }
+
+  it('egenerklaeringAvsnittLandRover: Nytt og Brukt', () => {
+    const a = uten_S(), b = med_tom_S();
+    for (const brukt of [false, true]) {
+      expect(b.egenerklaeringAvsnittLandRover('CH123', 'Land Rover Defender', brukt))
+        .toEqual(a.egenerklaeringAvsnittLandRover('CH123', 'Land Rover Defender', brukt));
+    }
+  });
+
+  it('egenerklaeringAvsnittMercedes: GLS og Geländewagen, Nytt og Brukt', () => {
+    const a = uten_S(), b = med_tom_S();
+    for (const gelandewagen of [false, true]) {
+      for (const brukt of [false, true]) {
+        expect(b.egenerklaeringAvsnittMercedes('CH123', 'Mercedes-Benz GLS', brukt, gelandewagen))
+          .toEqual(a.egenerklaeringAvsnittMercedes('CH123', 'Mercedes-Benz GLS', brukt, gelandewagen));
+      }
+    }
+  });
+
+  it('egenerklaeringAvsnittRexton: Nytt og Brukt', () => {
+    const a = uten_S(), b = med_tom_S();
+    for (const brukt of [false, true]) {
+      expect(b.egenerklaeringAvsnittRexton('CH123', 'KGM Rexton', brukt))
+        .toEqual(a.egenerklaeringAvsnittRexton('CH123', 'KGM Rexton', brukt));
+    }
+  });
+
+  it('egenerklaeringAvsnitt (KIA EV9, generisk): standard og panorama, Nytt og Brukt', () => {
+    const a = uten_S(), b = med_tom_S();
+    for (const variant of ['standard', 'panorama']) {
+      for (const brukt of [false, true]) {
+        expect(b.egenerklaeringAvsnitt(variant, 'CH123', 'KIA EV9', brukt))
+          .toEqual(a.egenerklaeringAvsnitt(variant, 'CH123', 'KIA EV9', brukt));
+      }
+    }
+  });
+
+  it('egenerklaeringAvsnittIdBuzz: Nytt og Brukt', () => {
+    const a = uten_S(), b = med_tom_S();
+    for (const brukt of [false, true]) {
+      expect(b.egenerklaeringAvsnittIdBuzz('CH123', 'Volkswagen ID.Buzz', brukt))
+        .toEqual(a.egenerklaeringAvsnittIdBuzz('CH123', 'Volkswagen ID.Buzz', brukt));
+    }
+  });
+
+  it('egenerklaeringAvsnittLandCruiser250: alle fire hybrid/takluke-kombinasjoner, Nytt og Brukt', () => {
+    const a = uten_S(), b = med_tom_S();
+    for (const hybrid of [false, true]) {
+      for (const takluke of [false, true]) {
+        for (const brukt of [false, true]) {
+          const valg = { hybrid, takluke };
+          expect(b.egenerklaeringAvsnittLandCruiser250('CH123', 'Toyota Land Cruiser 250', brukt, valg))
+            .toEqual(a.egenerklaeringAvsnittLandCruiser250('CH123', 'Toyota Land Cruiser 250', brukt, valg));
+        }
+      }
+    }
+  });
+
+  it('flåteordre (chassis = "Se kjøretøyliste") gir samme «Flåtegodkjenning»-tekst for alle modeller', () => {
+    const a = uten_S(), b = med_tom_S();
+    expect(b.egenerklaeringAvsnittLandRover('Se kjøretøyliste', 'Land Rover Defender', false))
+      .toEqual(a.egenerklaeringAvsnittLandRover('Se kjøretøyliste', 'Land Rover Defender', false));
+  });
+});
+
+describe('vegvesenTekstAvsnitt - en overstyring med {{token}} erstattes med de faktiske variablene', () => {
+  it('erstatter {{chassis}}/{{merkeModell}}/{{flaateTekst}} i en overstyrt intro-setning', () => {
+    const s = loadScript('vegvesen-dokumenter.js', { S: { vegvesenTekster: {
+      ege_landrover_intro: 'TEST: {{merkeModell}}{{flaateTekst}} ({{chassis}})'
+    } } });
+    const avsnitt = s.egenerklaeringAvsnittLandRover('CH999', 'Land Rover Defender', false);
+    expect(avsnitt[0]).toBe('TEST: Land Rover Defender (CH999)');
+  });
+
+  it('en overstyring uten vars-argument brukes ordrett (ingen plassholdere å erstatte)', () => {
+    const s = loadScript('vegvesen-dokumenter.js', { S: { vegvesenTekster: {
+      ege_landrover_merkeplate: 'TEST - rettet merkeplate-tekst'
+    } } });
+    const avsnitt = s.egenerklaeringAvsnittLandRover('CH999', 'Land Rover Defender', false);
+    expect(avsnitt[5]).toBe('TEST - rettet merkeplate-tekst');
+  });
+
+  it('en overstyrt merkeplate-setning fjernes FORTSATT for Brukt Kjøretøy (posisjonsbasert, ikke tekstgjenkjenning)', () => {
+    const s = loadScript('vegvesen-dokumenter.js', { S: { vegvesenTekster: {
+      ege_landrover_merkeplate: 'En helt annen tekst som ikke nevner merkeplate i det hele tatt'
+    } } });
+    const nytt = s.egenerklaeringAvsnittLandRover('CH999', 'Land Rover Defender', false);
+    const brukt = s.egenerklaeringAvsnittLandRover('CH999', 'Land Rover Defender', true);
+    expect(nytt).toContain('En helt annen tekst som ikke nevner merkeplate i det hele tatt');
+    expect(brukt).not.toContain('En helt annen tekst som ikke nevner merkeplate i det hele tatt');
+    expect(brukt.length).toBe(nytt.length - 1);
+  });
+});
