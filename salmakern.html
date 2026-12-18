@@ -457,6 +457,8 @@ canvas{border:1px solid #27272a;border-radius:12px;touch-action:none;background:
         <button class="tab" id="faktureringTab" style="display:none" onclick="showPage('fakturering',this)">Fakturering</button>
         <!-- Alltid skjult: siden nås bare fra knappen «Tester og attester» i Mer (apneTesterAttester, js/tester-attester.js). -->
         <button class="tab" id="testerTab" style="display:none" onclick="showPage('tester',this)">Tester og attester</button>
+        <!-- Alltid skjult: siden nås bare fra knappen «PDF-verktøy» i Mer (apnePdfVerktoy, js/pdf-verktoy.js). -->
+        <button class="tab" id="pdfVerktoyTab" style="display:none" onclick="showPage('pdfVerktoy',this)">PDF-verktøy</button>
       </div>
       <div id="globalLavLagerVarsel" style="display:none"></div>
     </div>
@@ -989,6 +991,7 @@ canvas{border:1px solid #27272a;border-radius:12px;touch-action:none;background:
         <button class="btn" id="merStandardtiderBtn" style="display:none" onclick="visMerStandardtider()">Standardtider (bil-effektivitet)</button>
         <button class="btn" id="merBiltilsynReisetiderBtn" style="display:none" onclick="visMerBiltilsynReisetider()">Reisetid pr. kontrollstasjon</button>
         <button class="btn" id="merTesterBtn" style="display:none" onclick="apneTesterAttester()">📄 Tester og attester</button>
+        <button class="btn" id="merPdfVerktoyBtn" style="display:none" onclick="apnePdfVerktoy()">🧰 PDF-verktøy</button>
       </div>
 
       </div>
@@ -1274,6 +1277,47 @@ canvas{border:1px solid #27272a;border-radius:12px;touch-action:none;background:
         <div class="small muted" style="margin-top:4px">Referansedokumenter per modell (ikke knyttet til en kundeordre). En kladd kan lagres og fylles ut senere; «Fullfør og lag PDF» lager det ferdige dokumentet, som da er arkivert og ikke kan endres.</div>
       </div>
       <div id="testerInnhold"></div>
+    </section>
+
+    <!-- ── PDF-VERKTØY (bare admin, js/pdf-verktoy.js): slå sammen, dele opp, tegne/signere og konvertere PDF-er/bilder ── -->
+    <section id="pdfVerktoy" class="page">
+      <button class="btn sm" style="margin-bottom:10px" onclick="pvTilbakeTilMer()">← Mer</button>
+      <div class="card" style="margin-bottom:12px">
+        <div class="h">PDF-verktøy <span class="kort-admin-merke">ADMIN</span></div>
+        <div class="small muted" style="margin-top:4px">Jobber bare med filer du laster opp og laster ned selv - ingenting lagres på en ordre eller i databasen. Last opp PDF-er og/eller bilder, dra miniatyrene for å endre rekkefølge, trykk ✕ for å fjerne en side, «✏ Tegn» for å skrive/tegne/signere på en side, og last ned resultatet når du er fornøyd.</div>
+      </div>
+      <div class="card" style="margin-bottom:12px">
+        <div id="pvDropSone" ondragover="pvDragOverSone(event)" ondragleave="pvDragLeaveSone()" ondrop="pvDropFiler(event)" onclick="document.getElementById('pvFilInput').click()" style="border:2px dashed #52525b;border-radius:10px;padding:22px;text-align:center;cursor:pointer;color:#a1a1aa">
+          📎 Slipp PDF-er eller bilder her, eller klikk for å velge filer
+        </div>
+        <input id="pvFilInput" type="file" multiple accept="application/pdf,image/*" style="display:none" onchange="pvLeggTilFiler(this.files);this.value=''">
+      </div>
+      <div class="card" id="pvVerktoyLinje" style="display:none;margin-bottom:12px">
+        <div class="row" style="flex-wrap:wrap;gap:8px;align-items:center">
+          <button class="btn sm" onclick="pvLastNedResultat()">⬇ Last ned samlet PDF</button>
+          <button class="btn sm red" onclick="pvNullstill()">🗑 Fjern alt, start på nytt</button>
+          <div class="small muted" id="pvAntallInfo" style="margin-left:auto"></div>
+        </div>
+      </div>
+      <div id="pvSiderGrid" style="display:flex;flex-wrap:wrap;gap:10px"></div>
+
+      <div id="pvTegneView" style="display:none">
+        <div class="card" style="margin-top:12px">
+          <div class="row" style="flex-wrap:wrap;gap:8px;align-items:center">
+            <button class="btn sm" onclick="pvLukkTegneView()">← Tilbake til listen</button>
+            <button class="btn sm" id="pvBtnPenn" onclick="pvTegneModus('penn')">✏ Penn</button>
+            <button class="btn sm" id="pvBtnTekst" onclick="pvTegneModus('tekst')">🔤 Tekstboks</button>
+            <input type="color" id="pvPennFarge" value="#1d4ed8" title="Farge" style="width:34px;height:34px;padding:0;border:none;background:none">
+            <button class="btn sm" onclick="pvAngreSiste()">↩ Angre siste</button>
+            <button class="btn sm red" onclick="pvTomTegning()">Tøm</button>
+            <button class="btn sm" onclick="pvLagreTegning()">💾 Lagre på siden</button>
+          </div>
+          <div style="position:relative;margin-top:12px;display:inline-block">
+            <canvas id="pvTegneBasis" style="border:none;background:none"></canvas>
+            <canvas id="pvTegneLag" style="position:absolute;left:0;top:0;touch-action:none;cursor:crosshair;border:none;background:transparent"></canvas>
+          </div>
+        </div>
+      </div>
     </section>
 
     <!-- ── ADMIN ── -->
@@ -2119,6 +2163,7 @@ canvas{border:1px solid #27272a;border-radius:12px;touch-action:none;background:
 <script src="js/epost-bestilling.js"></script>
 <script src="js/montering.js"></script>
 <script src="js/tester-attester.js"></script>
+<script src="js/pdf-verktoy.js"></script>
 <!-- Ansatt-detalj modal -->
 <div class="modal" id="ansattDetaljModal">
   <div class="modal-box" style="max-width:520px;width:95%">

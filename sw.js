@@ -146,7 +146,10 @@
 //        i «Utstyr - Skal ha etter visning» (7.12-fiksen hadde utilsiktet også tatt bort denne, eldre, egne avgjørelsen).
 // v143 - Fabrikantattest, Land Rover Defender og Discovery 5: Støtdempertårn-radens referanse rettet til «Annex 7 og 8»
 //        (sto feilaktig «Annex 5 og 6 / 7 og 8»).
-const CACHE = 'salmakern-v143';
+// v144 - Nytt PDF-verktøy (bare admin, Mer → Administrasjon): slå sammen PDF-er/bilder, fjerne/omorganisere sider,
+//        tegne/skrive/signere på en side, og konvertere bilde ⇄ PDF. Jobber bare med opplastede/nedlastede filer,
+//        rører ingen ordre eller database. Ny js/pdf-verktoy.js + vendor js/vendor/pdf.min.js/pdf.worker.min.js.
+const CACHE = 'salmakern-v144';
 const BILDE_CACHE = 'salmakern-bilder-v1';
 const STATIC = [
   '/manifest.json',

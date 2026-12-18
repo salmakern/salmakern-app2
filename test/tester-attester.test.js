@@ -170,12 +170,14 @@ describe('belastningen skilleveggen skal ha (styrketest, fase 1)', () => {
 
 describe('navigasjon og tilgang', () => {
   const html = readFileSync(path.join(rot, 'salmakern.html'), 'utf8');
-  it('salmakern.html: siden, den skjulte fanen, knappen i Mer og script-taggen sist', () => {
+  it('salmakern.html: siden, den skjulte fanen, knappen i Mer og script-taggen mot slutten', () => {
     expect(html).toMatch(/<section id="tester" class="page">/);
     expect(html).toMatch(/<button class="tab" id="testerTab" style="display:none" onclick="showPage\('tester',this\)">/);
     expect(html).toMatch(/id="merTesterBtn" style="display:none" onclick="apneTesterAttester\(\)"/);
     const scripts = [...html.matchAll(/<script src="js\/([^"]+)"><\/script>/g)].map((m) => m[1]);
-    expect(scripts[scripts.length - 1]).toBe('tester-attester.js');
+    // pdf-verktoy.js (2026-12-16) lastes etter tester-attester.js - se egen navigasjonstest i test/pdf-verktoy.test.js.
+    expect(scripts[scripts.length - 1]).toBe('pdf-verktoy.js');
+    expect(scripts[scripts.length - 2]).toBe('tester-attester.js');
   });
   it('sw.js: CACHE er bumpet (minst v139)', () => {
     const v = Number(/const CACHE = 'salmakern-v(\d+)'/.exec(readFileSync(path.join(rot, 'sw.js'), 'utf8'))[1]);
