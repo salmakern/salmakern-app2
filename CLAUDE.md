@@ -476,6 +476,25 @@ produksjonsdatabasen: **4-gangersgrensen talte 0 for ALLE ansatte, uansett fakti
   i begge retninger, ingen smitte mellom ansatte), full suite 2418/2418 grønn, `check`/`lint` rene.
   `sw.js` CACHE v126. **Ikke testet i en innlogget nettleser** (admin-skjemaets egenmeldingsrad er
   ikke lagt inn på nytt live) - bare backfillen (se over) er kjørt direkte mot produksjonen.
+- **Oppfølgingsfeil funnet og rettet 2026-12-21 (Henrik: «det står at neste egenmelding blir ubetalt, men når jeg
+  velger egenmelding blir den huket av som betalt»)**: 7.12-rettelsen ga `adminLagreTimer()` en periode-id, men satte
+  ALDRI `betalt` - raden fikk dermed alltid databasens kolonne-default (`true`), uansett om den ansatte alt hadde
+  passert 4-gangersgrensen. Varslene admin faktisk ser («X av 4 ... - neste blir ubetalt», i ansatt-detaljen og
+  fraværskalenderens oppsummering) regner riktig ut fra `egenmeldingEpisoderSisteAar()` hele tiden - bare selve
+  skrivingen i `adminLagreTimer()` fulgte ikke etter. Live-tallsjekk 21.12 (lesende, mot produksjonen) viste at bare
+  3 ansatte noensinne har brukt egenmelding, og ingen hadde nådd grensa (høyest: 3 av 4 siste 12 måneder) - feilen
+  hadde derfor ikke rukket å gi noen reelt feilmerket (betalt) 5. egenmelding i praksis ennå, men ville gjort det.
+  **Rettet:** ny hjelpefunksjon `finnEllerBeregnEgenmeldingBetalt()` i `js/timer.js` (samme mønster og kallested som
+  `finnEllerLagEgenmeldingPeriodeId`): deler raden periode-id med en nabodag (samme sykefravær), gjenbrukes naboens
+  `betalt`-status uendret; er periode-id-en NY, telles tidligere anledninger på nytt (`tidligereEpisoder < 4`, samme
+  prinsipp som den ansattes egen «Start egenmelding» i `lagreTimer()`). Begge grenene i `adminLagreTimer()` (ny rad,
+  og en eksisterende rad som får typen endret TIL egenmelding) bruker den nå, regnet ut FØR raden selv legges inn i
+  `S.timer` (ellers ville raden talt seg selv som én av de «tidligere» anledningene - i redigeringsgrenen løst med
+  `S.timer.filter(x=>x!==t)` siden raden der allerede ligger i `S.timer` når typen endres). Ingen databaseendring.
+  `sw.js` CACHE v147. Vakt: `finnEllerBeregnEgenmeldingBetalt`-describen i `test/timer.test.js` (5, ren logikk) og
+  egen describe i `test/admin-utstempling.test.js` (4, hele `adminLagreTimer()`-flyten med falsk database; alle 4
+  bevist til å feile mot koden fra før denne rettelsen). `npm test` (2707), `check` og `lint` grønt. **Ikke testet i
+  en innlogget nettleser.**
 
 ## Vogntog «-»: bil som aldri kan ha hengerfeste (2026-12-10, gren `henger/vogntog-ikke-aktuelt`, IKKE utrullet)
 

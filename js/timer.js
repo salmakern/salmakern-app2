@@ -801,6 +801,33 @@ function finnEllerLagEgenmeldingPeriodeId(timerListe, ansattId, datoStr) {
   return nabo ? nabo.egenmeldingPeriodeId : nyTimerId('ep');
 }
 
+// Gir betalt/ubetalt-status til en ny/endret EGENMELDINGS-rad lagt inn MANUELT av admin, samme
+// kallested og samme begrunnelse som finnEllerLagEgenmeldingPeriodeId rett over. FUNNET
+// 2026-12-21 (Henrik: "det står at neste egenmelding blir ubetalt, men når jeg velger
+// egenmelding blir den huket av som betalt"): adminLagreTimer() ga periode-id (rettelsen
+// 2026-12-07), men satte ALDRI betalt - raden fikk dermed alltid databasens kolonne-default
+// (true), uansett hvor mange egenmeldinger den ansatte alt hadde brukt. Varslene admin faktisk
+// ser (renderAnsattDetalj, fraværskalenderens oppsummering) regner riktig ut fra
+// egenmeldingEpisoderSisteAar - bare selve skrivingen i adminLagreTimer() fulgte ikke etter.
+// Er periode-id-en DELT med en rad på nabodagen (flere enkeltrader for samme sykefravær),
+// gjenbrukes NABOENS betalt-verdi - alle dager i én anledning skal ha samme status, ikke regnes
+// hver for seg (ville gitt ulik status midt i samme sykefravær hvis grensen ble passert mellom
+// to dager). Er periode-id-en NY, telles anledninger STRENGT FØR denne (samme prinsipp som
+// lagreTimer(): tidligereEpisoder < 4).
+/**
+ * @param {Array<{ansattId:number,type:string,egenmeldingPeriodeId?:string,dato:string,betalt?:boolean}>} timerListe
+ * @param {number} ansattId
+ * @param {string} datoStr "ÅÅÅÅ-MM-DD"
+ * @param {string} periodeId periode-id-en raden faktisk fikk (fra finnEllerLagEgenmeldingPeriodeId)
+ * @returns {boolean}
+ */
+function finnEllerBeregnEgenmeldingBetalt(timerListe, ansattId, datoStr, periodeId) {
+  const naboMedBetalt = (timerListe||[]).find(t=>t.ansattId===ansattId && t.type==='egenmelding'
+    && t.egenmeldingPeriodeId===periodeId && typeof t.betalt==='boolean');
+  if (naboMedBetalt) return naboMedBetalt.betalt;
+  return egenmeldingEpisoderSisteAar(timerListe, ansattId, datoStr) < 4;
+}
+
 /**
  * @param {number} mins
  * @param {string} datoStr "ÅÅÅÅ-MM-DD"

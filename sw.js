@@ -163,7 +163,16 @@
 //        filtrering, slik at en fritt redigert setning aldri kan slå filtreringen av/på. Ny side: oversikt over
 //        hvilke modeller som har hvilke Vegvesen-dokumenter (Henrik: «sånn at jeg kan se hvilken modell vi mangler
 //        dokumenter på»), gruppert per dokumenttype. Bevist byte-for-byte likt i test/vegvesen-tekster.test.js.
-const CACHE = 'salmakern-v146';
+// v147 (2026-12-21): egenmelding lagt inn manuelt av admin (Ansatte -> «Ny/Rediger registrering»,
+//        adminLagreTimer()) satte periode-id (rettelsen 2026-12-07) men ALDRI betalt/ubetalt - raden
+//        fikk alltid databasens kolonne-default (true/betalt) uansett 4-gangersgrensen, i strid med
+//        varselet admin faktisk ser ("X av 4 ... - neste blir ubetalt"). Funnet av Henrik ("det står at
+//        neste egenmelding blir ubetalt, men når jeg velger egenmelding blir den huket av som betalt").
+//        Ny js/timer.js-funksjon finnEllerBeregnEgenmeldingBetalt() (samme mønster som
+//        finnEllerLagEgenmeldingPeriodeId): deler raden periode-id med en nabodag, gjenbrukes naboens
+//        betalt-status; ellers telles tidligere anledninger på nytt (tidligereEpisoder < 4). Ingen
+//        databaseendring. Se CLAUDE.md "Egenmelding: periode-id på manuelle rader og 16-dagersregelen".
+const CACHE = 'salmakern-v147';
 const BILDE_CACHE = 'salmakern-bilder-v1';
 const STATIC = [
   '/manifest.json',

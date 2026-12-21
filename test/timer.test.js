@@ -7,7 +7,7 @@ import { loadScript } from './helpers/load-script.js';
 const {
   beregnNettoMinutter, beregnManuellMinutter, beregnOvertid, erHelg,
   genererEgenmeldingDager, egenmeldingEpisoderSisteAar, egenmeldingerAaAvbryte,
-  egenmeldingKvalifisert, finnEllerLagEgenmeldingPeriodeId
+  egenmeldingKvalifisert, finnEllerLagEgenmeldingPeriodeId, finnEllerBeregnEgenmeldingBetalt
 } = loadScript('timer.js');
 
 describe('beregnNettoMinutter (pauseregel for automatisk klokke)', () => {
@@ -234,6 +234,54 @@ describe('finnEllerLagEgenmeldingPeriodeId', () => {
     const timer = [{ ansattId:1, type:'egenmelding', dato:'2026-06-13', egenmeldingPeriodeId:'ep_for_langt_unna' }];
     const id = finnEllerLagEgenmeldingPeriodeId(timer, 1, '2026-06-15');
     expect(id).not.toBe('ep_for_langt_unna');
+  });
+});
+
+// Regresjonstest for feilen funnet 2026-12-21 (Henrik: "det står at neste egenmelding blir
+// ubetalt, men når jeg velger egenmelding blir den huket av som betalt"): adminLagreTimer()
+// (ansatte-utstyr.js) satte periode-id (rettelsen 2026-12-07) men ALDRI betalt - se
+// finnEllerBeregnEgenmeldingBetalt (timer.js) og CLAUDE.md "Egenmelding: periode-id på manuelle
+// rader og 16-dagersregelen".
+describe('finnEllerBeregnEgenmeldingBetalt', () => {
+  it('under 4 tidligere anledninger: betalt', () => {
+    const timer = [
+      ...lagEgenmeldingDager(1, ['2026-01-05'], 'ep1'),
+      ...lagEgenmeldingDager(1, ['2026-03-10'], 'ep2'),
+      ...lagEgenmeldingDager(1, ['2026-05-10'], 'ep3'),
+    ];
+    expect(finnEllerBeregnEgenmeldingBetalt(timer, 1, '2026-06-15', 'ep_ny')).toBe(true);
+  });
+  it('4 tidligere anledninger siste 12 måneder: ubetalt (den 5.)', () => {
+    const timer = [
+      ...lagEgenmeldingDager(1, ['2026-01-05'], 'ep1'),
+      ...lagEgenmeldingDager(1, ['2026-03-10'], 'ep2'),
+      ...lagEgenmeldingDager(1, ['2026-05-10'], 'ep3'),
+      ...lagEgenmeldingDager(1, ['2026-06-01'], 'ep4'),
+    ];
+    expect(finnEllerBeregnEgenmeldingBetalt(timer, 1, '2026-06-15', 'ep_ny')).toBe(false);
+  });
+  it('gjenbruker NABOENS betalt-status når periode-id-en deles med en annen rad (samme anledning)', () => {
+    // Ansatten har alt passert grensa (4 tidligere), men raden som legges til deler periode-id
+    // med en rad som alt STÅR som betalt (f.eks. satt for hånd av admin via avkrysningen) -
+    // skal følge naboen, ikke regnes som en ny, egen anledning.
+    const timer = [
+      ...lagEgenmeldingDager(1, ['2026-01-05'], 'ep1'),
+      ...lagEgenmeldingDager(1, ['2026-03-10'], 'ep2'),
+      ...lagEgenmeldingDager(1, ['2026-05-10'], 'ep3'),
+      { ansattId:1, type:'egenmelding', dato:'2026-06-14', egenmeldingPeriodeId:'ep_delt', betalt:true },
+    ];
+    expect(finnEllerBeregnEgenmeldingBetalt(timer, 1, '2026-06-15', 'ep_delt')).toBe(true);
+  });
+  it('gjenbruker naboens UBETALT-status likt (ikke bare betalt)', () => {
+    const timer = [{ ansattId:1, type:'egenmelding', dato:'2026-06-14', egenmeldingPeriodeId:'ep_delt', betalt:false }];
+    expect(finnEllerBeregnEgenmeldingBetalt(timer, 1, '2026-06-15', 'ep_delt')).toBe(false);
+  });
+  it('en annen ansatts anledninger teller ikke med', () => {
+    const timer = [
+      ...lagEgenmeldingDager(2, ['2026-01-05'], 'a'), ...lagEgenmeldingDager(2, ['2026-02-05'], 'b'),
+      ...lagEgenmeldingDager(2, ['2026-03-05'], 'c'), ...lagEgenmeldingDager(2, ['2026-04-05'], 'd'),
+    ];
+    expect(finnEllerBeregnEgenmeldingBetalt(timer, 1, '2026-06-15', 'ep_ny')).toBe(true);
   });
 });
 

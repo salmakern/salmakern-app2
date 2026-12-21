@@ -2227,9 +2227,17 @@ async function adminLagreTimer() {
     // Får egenmeldingen en periode-id først nå (type endret TIL egenmelding, eller en gammel rad
     // fra før denne rettelsen 2026-12-07): se finnEllerLagEgenmeldingPeriodeId (timer.js). En rad
     // som alt har en periode-id (f.eks. fra den ansattes egen "Start egenmelding") røres ikke.
+    // Samme steg setter nå også betalt/ubetalt (se finnEllerBeregnEgenmeldingBetalt, timer.js -
+    // FUNNET 2026-12-21: denne grenen satte ALDRI betalt, så raden fikk alltid databasens
+    // kolonne-default true uansett 4-gangersgrensen). `andreTimer` utelater raden som redigeres
+    // selv (den er alt en del av S.timer og har akkurat fått type='egenmelding'/periode-id satt
+    // over) - ellers ville den telt seg selv som én av de "tidligere" anledningene.
     if (type==='egenmelding' && !t.egenmeldingPeriodeId) {
-      t.egenmeldingPeriodeId = finnEllerLagEgenmeldingPeriodeId(S.timer, t.ansattId, dato);
+      const andreTimer = S.timer.filter(x=>x!==t);
+      t.egenmeldingPeriodeId = finnEllerLagEgenmeldingPeriodeId(andreTimer, t.ansattId, dato);
+      t.betalt = finnEllerBeregnEgenmeldingBetalt(andreTimer, t.ansattId, dato, t.egenmeldingPeriodeId);
       oppdatering.egenmelding_periode_id = t.egenmeldingPeriodeId;
+      oppdatering.betalt = t.betalt;
     }
     ignorerRealtimeTimer.add(String(id));
     setTimeout(()=>ignorerRealtimeTimer.delete(String(id)), 10000);
@@ -2246,10 +2254,16 @@ async function adminLagreTimer() {
     const rad = {id:nyId, ansatt_id:a.id, ansatt:a.navn, dato, type, start, stopp, mins};
     // Se finnEllerLagEgenmeldingPeriodeId (timer.js): uten denne ble 4-gangersgrensen aldri
     // håndhevet for en egenmelding lagt inn her (den ansattes egen "Start egenmelding" setter
-    // den allerede selv i lagreTimer()).
+    // den allerede selv i lagreTimer()). Samme sted setter nå også betalt/ubetalt (se
+    // finnEllerBeregnEgenmeldingBetalt, timer.js) - FUNNET 2026-12-21: denne grenen satte ALDRI
+    // betalt, så raden fikk alltid databasens kolonne-default true (betalt) uansett hvor mange
+    // egenmeldinger den ansatte alt hadde brukt siste 12 måneder. Kjøres FØR S.timer.push under,
+    // så raden selv ikke teller som en "tidligere" anledning.
     if (type==='egenmelding') {
       timerEntry.egenmeldingPeriodeId = finnEllerLagEgenmeldingPeriodeId(S.timer, a.id, dato);
+      timerEntry.betalt = finnEllerBeregnEgenmeldingBetalt(S.timer, a.id, dato, timerEntry.egenmeldingPeriodeId);
       rad.egenmelding_periode_id = timerEntry.egenmeldingPeriodeId;
+      rad.betalt = timerEntry.betalt;
     }
     S.timer.push(timerEntry);
     if(db) db.from('timer_entries').insert(rad)

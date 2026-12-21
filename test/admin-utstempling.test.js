@@ -547,6 +547,58 @@ describe('adminLagreTimer (Ny/Rediger registrering i Ansatte): dato kreves og ov
     expect(kall.filter((k) => k.insert)).toHaveLength(1);
     expect(S.timer).toHaveLength(1);
   });
+
+  // Regresjonstest for feilen funnet 2026-12-21 (Henrik: "det står at neste egenmelding blir
+  // ubetalt, men når jeg velger egenmelding blir den huket av som betalt"): denne grenen ga
+  // periode-id (rettelsen 2026-12-07, se "finnEllerLagEgenmeldingPeriodeId"-testene i
+  // timer.test.js) men satte ALDRI betalt - raden fikk alltid databasens kolonne-default (true)
+  // uansett 4-gangersgrensen. Se finnEllerBeregnEgenmeldingBetalt (timer.js).
+  describe('egenmelding via adminLagreTimer setter betalt/ubetalt riktig (ikke bare databasens default)', () => {
+    it('ny egenmelding, ingen tidligere anledninger: betalt', async () => {
+      const { db, kall } = medEksisterende([]); app.settDb(db);
+      skjema({ type: 'egenmelding', dato: '2026-06-15' });
+      await sandbox.adminLagreTimer();
+      expect(S.timer[0].betalt).toBe(true);
+      expect(kall.find((k) => k.insert).insert.betalt).toBe(true);
+      expect(kall.find((k) => k.insert).insert.egenmelding_periode_id).toMatch(/^ep/);
+    });
+    it('ny egenmelding, 4 tidligere anledninger siste 12 måneder: ubetalt', async () => {
+      S.timer = [
+        { id: 't1', ansattId: 5, type: 'egenmelding', dato: '2026-01-05', egenmeldingPeriodeId: 'ep1' },
+        { id: 't2', ansattId: 5, type: 'egenmelding', dato: '2026-03-05', egenmeldingPeriodeId: 'ep2' },
+        { id: 't3', ansattId: 5, type: 'egenmelding', dato: '2026-05-05', egenmeldingPeriodeId: 'ep3' },
+        { id: 't4', ansattId: 5, type: 'egenmelding', dato: '2026-06-01', egenmeldingPeriodeId: 'ep4' },
+      ];
+      const { db, kall } = medEksisterende([]); app.settDb(db);
+      skjema({ type: 'egenmelding', dato: '2026-06-15' });
+      await sandbox.adminLagreTimer();
+      const ny = S.timer.find((t) => t.id !== 't1' && t.id !== 't2' && t.id !== 't3' && t.id !== 't4');
+      expect(ny.betalt).toBe(false);
+      expect(kall.find((k) => k.insert).insert.betalt).toBe(false);
+    });
+    it('rediger en eksisterende rad TIL egenmelding: setter betalt i samme steg som periode-id', async () => {
+      S.timer = [{ id: 't1', ansattId: 5, ansatt: 'TEST - Ansatt', dato: '2026-06-15', type: 'normal', start: '08:00', stopp: '12:00', mins: 210 }];
+      const { db, kall } = medEksisterende([]); app.settDb(db);
+      skjema({ id: 't1', type: 'egenmelding', dato: '2026-06-15' });
+      await sandbox.adminLagreTimer();
+      expect(S.timer[0].betalt).toBe(true);
+      const opp = kall.find((k) => k.update);
+      expect(opp.update.betalt).toBe(true);
+      expect(opp.update.egenmelding_periode_id).toMatch(/^ep/);
+    });
+    it('ny egenmelding på nabodagen til en eksisterende rad: deler periode-id OG gjenbruker naboens betalt (regnes ikke som ny anledning)', async () => {
+      // Naboen står UBETALT (f.eks. fordi den opprinnelig ble lagt inn som den 5. anledningen) -
+      // en ekstra dag i SAMME sykefravær skal følge den, ikke få en egen, fersk beregning.
+      S.timer = [{ id: 't1', ansattId: 5, type: 'egenmelding', dato: '2026-06-14', egenmeldingPeriodeId: 'ep_eksisterende', betalt: false }];
+      const { db, kall } = medEksisterende([]); app.settDb(db);
+      skjema({ type: 'egenmelding', dato: '2026-06-15' });
+      await sandbox.adminLagreTimer();
+      const ny = S.timer.find((t) => t.id !== 't1');
+      expect(ny.egenmeldingPeriodeId).toBe('ep_eksisterende');
+      expect(ny.betalt).toBe(false);
+      expect(kall.find((k) => k.insert).insert.betalt).toBe(false);
+    });
+  });
 });
 
 describe('adminStempleUt: klokkene kunne ikke stoppes i det hele tatt (heller ikke via reserve-veien)', () => {
