@@ -719,6 +719,9 @@ async function genEgenerklaeringPDF(o, overstyr) {
 // per modell. Det som varierer per bil: chassis og reg.nr, antall sitteplasser (velges av den som
 // lager dokumentet, aldri gjettet) og støtdempertårnets delenummer (samme «AD»-regel som
 // fabrikantattesten, vegvesenStotdempertarnAnmerkning).
+// Henrik 2026-12-22: setningen om at tillatt totalvekt «ble senket» og måtte endres tilbake er
+// fjernet fra alle fem modellene (stod i originalene, men stemmer ikke - totalvekten senkes ikke
+// ved ombygging til varebil klasse 2). Resten av tekstene er fortsatt ordrett fra originalene.
 // BEVISST IKKE MED (ingen original å bygge på, ikke gjett): KGM Rexton (Personbil-fila er tom),
 // VW ID. Buzz (fila er en kopi av KIA EV9-fila), Toyota Land Cruiser 250 (bygges ikke tilbake),
 // og Discovery 5 bygget av Lafinto (egen original, ikke bygget ennå).
@@ -726,8 +729,6 @@ const PERSONBIL_TITTEL = 'EGENERKLÆRING PÅ OMBYGGING TIL PERSONBIL M1.';
 const PERSONBIL_APNING = 'Telemark Salmakerverksted, påbyggerverksted 31067, bekrefter herved at ombyggingen av denne bilen tilfredsstiller de krav som er beskrevet i Bilforskriften, og at det ikke er laget nye fester eller gjort inngrep i bilens karosseri ved monteringen av de originale setene. Det er kun tatt i bruk originale fester.';
 const PERSONBIL_SETER = 'I forbindelse med ombygging av denne bilen blir varebilinnredningen fjernet. Originale seter blir så montert, med tilhørende original deler. Sikkerhetsbelter og seter blir festet i originale festepunkter.';
 const PERSONBIL_EMULATOR = 'Da bilen ble bygget om til varebil klasse 2 ble det montert emulatorer på airbagkontaktene til 2. seteraden for å unngå feilmeldinger i bilens display. Disse er nå fjernet og originale airbagkontakter er koblet til setene, slik at dette er som originalt igjen.';
-const PERSONBIL_TOTALVEKT = 'Tillatt totalvekt ble senket da denne bilen ble bygget om til varebil klasse 2, men må endres tilbake til typegodkjent vekt som er beskrevet i bilens COC dokumentet.';
-const PERSONBIL_TOTALVEKT_MERCEDES = 'Tillatt totalvekt ble senket da denne bilen ble bygget om til varebil klasse 2, men denne må endres tilbake til typegodkjent vekt som er beskrevet i bilens COC dokumentet.';
 function personbilStotdempertarn(o) {
   const ad = (o.utstyrSjekkliste || []).some(p => p.punkt === 'AD' && p.ok);
   return `Da denne bilen ble bygget om til varebil ble støtdempertårnene byttet med våre egenutviklede støtdempertårn merket ${ad ? 'TS 034244 L/R' : 'TS 095866'}. Disse er nå fjernet og de originale støtdempertårnene er montert.`;
@@ -737,26 +738,25 @@ const VEGVESEN_PERSONBIL = {
   'KIA EV9': {
     sitteplasser: () => ['5', '6', '7'],
     avsnitt: () => [PERSONBIL_SETER, PERSONBIL_EMULATOR,
-      'Da bilen ble bygget om til varebil klasse 2 ble det gjort endringer på baksiden av seteryggene foran. Disse er nå fjernet og de originale dekkplatene er montert, slik at dette er som originalt igjen.',
-      PERSONBIL_TOTALVEKT]
+      'Da bilen ble bygget om til varebil klasse 2 ble det gjort endringer på baksiden av seteryggene foran. Disse er nå fjernet og de originale dekkplatene er montert, slik at dette er som originalt igjen.']
   },
   'Land Rover Defender': {
     sitteplasser: o => /\b130\b/.test(o.modell || '') ? ['5', '6', '7', '8'] : ['5', '6', '7'],
-    avsnitt: o => [PERSONBIL_SETER, personbilStotdempertarn(o), PERSONBIL_EMULATOR, PERSONBIL_TOTALVEKT]
+    avsnitt: o => [PERSONBIL_SETER, personbilStotdempertarn(o), PERSONBIL_EMULATOR]
   },
   'Land Rover Discovery 5': {
     sitteplasser: () => ['5', '7'],
     avsnitt: o => ['I forbindelse med ombygging av denne bilen blir varebilinnredningen fjernet. De originale setene blir så montert, med tilhørende original deler. Sikkerhetsbelter og seter blir festet i originale festepunkter.',
-      personbilStotdempertarn(o), PERSONBIL_EMULATOR, PERSONBIL_TOTALVEKT]
+      personbilStotdempertarn(o), PERSONBIL_EMULATOR]
   },
   'Mercedes-Benz GLS': {
     sitteplasser: () => ['7'],
     avsnitt: () => ['I forbindelse med ombygging av denne bilen blir varebilinnredningen fjernet. Originale seter blir så montert med tilhørende original deler. Sikkerhetsbelter og seter blir festet i originale festepunkter.',
-      PERSONBIL_EMULATOR, PERSONBIL_TOTALVEKT_MERCEDES]
+      PERSONBIL_EMULATOR]
   },
   'Mercedes-Benz Geländewagen': {
     sitteplasser: () => ['5'],
-    avsnitt: () => [PERSONBIL_SETER, PERSONBIL_EMULATOR, PERSONBIL_TOTALVEKT_MERCEDES]
+    avsnitt: () => [PERSONBIL_SETER, PERSONBIL_EMULATOR]
   }
 };
 function personbilMal(o) {

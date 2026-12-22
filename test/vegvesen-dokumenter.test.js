@@ -752,8 +752,7 @@ describe('Egenerklæring - Personbil (ombygging tilbake til M1)', () => {
       'Telemark Salmakerverksted, påbyggerverksted 31067, bekrefter herved at ombyggingen av denne bilen tilfredsstiller de krav som er beskrevet i Bilforskriften, og at det ikke er laget nye fester eller gjort inngrep i bilens karosseri ved monteringen av de originale setene. Det er kun tatt i bruk originale fester.',
       'I forbindelse med ombygging av denne bilen blir varebilinnredningen fjernet. Originale seter blir så montert, med tilhørende original deler. Sikkerhetsbelter og seter blir festet i originale festepunkter.',
       EMULATOR,
-      'Da bilen ble bygget om til varebil klasse 2 ble det gjort endringer på baksiden av seteryggene foran. Disse er nå fjernet og de originale dekkplatene er montert, slik at dette er som originalt igjen.',
-      'Tillatt totalvekt ble senket da denne bilen ble bygget om til varebil klasse 2, men må endres tilbake til typegodkjent vekt som er beskrevet i bilens COC dokumentet.'
+      'Da bilen ble bygget om til varebil klasse 2 ble det gjort endringer på baksiden av seteryggene foran. Disse er nå fjernet og de originale dekkplatene er montert, slik at dette er som originalt igjen.'
     ]);
   });
   it('Defender: støtdempertårn-setningen med delenummer etter «AD»-haken, ingen seterygg-setning', () => {
@@ -776,18 +775,27 @@ describe('Egenerklæring - Personbil (ombygging tilbake til M1)', () => {
     expect(s.egenerklaeringAvsnittPersonbil(bil('Land Rover', 'Discovery 5'), '6')).toBeNull();
     expect(s.egenerklaeringAvsnittPersonbil(bil('KIA', 'EV9'), '')).toBeNull();
   });
-  it('Discovery 5: «De originale setene blir så montert»; Mercedes: «men denne må endres»; GLS uten komma', () => {
+  it('Discovery 5: «De originale setene blir så montert»; GLS uten komma', () => {
     const disc = s.egenerklaeringAvsnittPersonbil(bil('Land Rover', 'Discovery 5'), '7');
     expect(disc[3]).toContain('De originale setene blir så montert, med tilhørende original deler.');
     expect(disc[4]).toContain('støtdempertårn merket TS 095866.');
     const gls = s.egenerklaeringAvsnittPersonbil(bil('Mercedes-Benz', 'GLS'), '7');
     expect(gls[3]).toContain('Originale seter blir så montert med tilhørende original deler.');
-    expect(gls[gls.length - 1]).toContain('men denne må endres tilbake');
-    expect(gls.length).toBe(6);
+    expect(gls[gls.length - 1]).toBe(EMULATOR);
+    expect(gls.length).toBe(5);
     const g = s.egenerklaeringAvsnittPersonbil(bil('Mercedes-Benz', 'Geländewagen'), '5');
     expect(g[1]).toBe('Bilen har 5 sitteplasser etter endt ombygging.');
     expect(g[3]).toContain('Originale seter blir så montert, med tilhørende original deler.');
-    expect(g[g.length - 1]).toContain('men denne må endres tilbake');
+    expect(g[g.length - 1]).toBe(EMULATOR);
+  });
+  it('ingen av de fem modellene nevner tillatt totalvekt (Henrik 2026-12-22: setningen stemte ikke)', () => {
+    for (const [merke, modell, sitteplasser] of [
+      ['KIA', 'EV9', '6'], ['Land Rover', 'Defender 110', '5'], ['Land Rover', 'Discovery 5', '7'],
+      ['Mercedes-Benz', 'GLS', '7'], ['Mercedes-Benz', 'Geländewagen', '5']
+    ]) {
+      const avsnitt = s.egenerklaeringAvsnittPersonbil(bil(merke, modell), sitteplasser);
+      expect(avsnitt.join(' '), `${merke} ${modell}`).not.toMatch(/totalvekt/i);
+    }
   });
   it('Rexton, ID. Buzz og Land Cruiser 250 har ingen Personbil-tekst (ingen original å bygge på)', () => {
     for (const [merke, modell] of [['KGM', 'Rexton'], ['Volkswagen', 'ID. Buzz'], ['Toyota', 'Land Cruiser 250'], ['Ukjent', 'Bil']]) {
