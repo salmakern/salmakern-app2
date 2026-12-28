@@ -5,6 +5,48 @@ let adminArkAar = new Date().getFullYear();
 let adminArkTable = null;
 let adminArkSokTekst = '';
 
+// "Skjul fakturerte/hentede" (Henrik 2026-12-28, "vi må ordne opp i admin arket" / "det er
+// uoversiktlig") - arket har ALDRI blitt arkivert siden det ble tatt i bruk (437 rader, 322
+// over 90 dager gamle, 0 arkivert), og eneste arkiveringsvei er å låse HELE årets ark på én
+// gang (arkiverAdminArk()). Denne bryteren sletter/arkiverer ingenting - den er et rent
+// VISNINGSFILTER (som adminArkSokFilter), på som standard, husket per enhet i localStorage.
+// En rad regnes som "ferdig" når bilen er fakturert ELLER hentet - løse rader (_erOrdre:false,
+// fakturertVis alltid '') og rader uten noen av delene vises uansett.
+let adminArkSkjulFerdige = true;
+try { const lagret = localStorage.getItem('adminArkSkjulFerdige'); if (lagret != null) adminArkSkjulFerdige = lagret !== '0'; } catch(e) {}
+function adminArkErFerdigRad(rad) {
+  return rad.fakturertVis === '✓' || rad._ordreStatus === 'hentet';
+}
+// Kombinerer søket (adminArkSokFilter) og "skjul ferdige" i ÉN filterfunksjon - Tabulators
+// setFilter() ERSTATTER filteret ved hvert kall, så de to kan ikke legges på hver for seg
+// uten å oppheve hverandre.
+function adminArkKombinertFilter(data, params) {
+  if (params.skjulFerdige && adminArkErFerdigRad(data)) return false;
+  if (params.ord && params.ord.length && !params.ord.every(o => params.felt(data).some(f => f.includes(o)))) return false;
+  return true;
+}
+function adminArkOppdaterFilter() {
+  if (!adminArkTable) return;
+  const ord = adminArkSokTekst ? adminArkSokTekst.toLowerCase().split(/\s+/).filter(Boolean) : [];
+  if (adminArkSkjulFerdige || ord.length) {
+    adminArkTable.setFilter(adminArkKombinertFilter, {skjulFerdige: adminArkSkjulFerdige, ord, felt: adminArkSokFelt});
+  } else {
+    adminArkTable.clearFilter();
+  }
+  adminArkOppdaterSkjultAntall();
+}
+function adminArkOppdaterSkjultAntall() {
+  const el = document.getElementById('adminArkSkjultAntall');
+  if (!el || !adminArkTable) return;
+  const antall = adminArkByggRader().filter(adminArkErFerdigRad).length;
+  el.textContent = adminArkSkjulFerdige && antall ? `(${antall} ferdige skjult)` : '';
+}
+function adminArkToggleSkjulFerdige(val) {
+  adminArkSkjulFerdige = !!val;
+  try { localStorage.setItem('adminArkSkjulFerdige', adminArkSkjulFerdige ? '1' : '0'); } catch(e) {}
+  adminArkOppdaterFilter();
+}
+
 // "Sorterer sist"-verdi for tomme rader (Ny rad-knappen og de auto-genererte reserve-
 // radene). MÅ holde seg innenfor Postgres sin "integer"-kolonne (rekkefolge) - maks er
 // 2147483647. Number.MAX_SAFE_INTEGER (9007199254740991) er for stor og ville feilet med
@@ -19,15 +61,13 @@ const ADMIN_ARK_REKKEFOLGE_BUNN = 2147483647;
 // renderAdminArk() etter hver re-rendring (f.eks. utløst av en annen ansatts
 // sanntids-redigering), siden tabellen der destroy()es og bygges helt på nytt -
 // uten dette ville søket stille falle bort igjen mens søkefeltet fortsatt viste teksten.
-function adminArkSokFilter(data, params) {
-  const felt = [data.chassisNr, data.forhandler, data.merknader, data.flateVis].map(v => (v||'').toLowerCase());
-  return params.ord.every(o => felt.some(f => f.includes(o)));
+// Egen funksjon (ikke inline i filteret) - gjenbrukt av adminArkKombinertFilter over.
+function adminArkSokFelt(data) {
+  return [data.chassisNr, data.forhandler, data.merknader, data.flateVis].map(v => (v||'').toLowerCase());
 }
 function adminArkSok(tekst) {
   adminArkSokTekst = tekst || '';
-  if (!adminArkTable) return;
-  if (adminArkSokTekst) adminArkTable.setFilter(adminArkSokFilter, {ord: adminArkSokTekst.toLowerCase().split(/\s+/).filter(Boolean)});
-  else adminArkTable.clearFilter();
+  adminArkOppdaterFilter();
 }
 
 // Chassis-nummer skal matche uansett store/små bokstaver - en admin_ark-rad skrevet inn
@@ -1639,7 +1679,9 @@ function renderAdminArk(scrollTilBunn) {
   adminArkTable.on('tableBuilt', () => {
     adminArkOppdaterVentendeTimerSnapshot();
     adminArkOppdaterTabellBredde();
-    if (adminArkSokTekst) adminArkTable.setFilter(adminArkSokFilter, {ord: adminArkSokTekst.toLowerCase().split(/\s+/).filter(Boolean)});
+    const boksForKryss = document.getElementById('adminArkSkjulFerdigeBoks');
+    if (boksForKryss) boksForKryss.checked = adminArkSkjulFerdige;
+    adminArkOppdaterFilter();
     if (Date.now() < scrollTilBunnFrist) scrollAdminArkTilBunn();
     else if (forrigeScrollTop != null) {
       const nyHolder = document.getElementById('adminArkTabell')?.querySelector('.tabulator-tableholder');
