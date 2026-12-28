@@ -172,7 +172,7 @@
 //        finnEllerLagEgenmeldingPeriodeId): deler raden periode-id med en nabodag, gjenbrukes naboens
 //        betalt-status; ellers telles tidligere anledninger på nytt (tidligereEpisoder < 4). Ingen
 //        databaseendring. Se CLAUDE.md "Egenmelding: periode-id på manuelle rader og 16-dagersregelen".
-const CACHE = 'salmakern-v150';
+const CACHE = 'salmakern-v151';
 const BILDE_CACHE = 'salmakern-bilder-v1';
 const STATIC = [
   '/manifest.json',

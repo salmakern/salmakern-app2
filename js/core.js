@@ -1293,6 +1293,8 @@ function dbToAdminArkRad(r) {
     serienummer:r.serienummer||'', mottatt:!!r.mottatt, papirer:r.papirer||'', dokumenter:!!r.dokumenter, fraktselskap:r.fraktselskap||'',
     bestiltFrakt:!!r.bestilt_frakt, fraktForberedtAt:r.frakt_forberedt_at||null, hentetVarslet:!!r.hentet_varslet, utstyr:r.utstyr||'',
     merknader:r.merknader||'', flateHypotetisk:r.flate_hypotetisk||'', timeBekreftet:r.time_bekreftet||'', timeBekreftetTid:r.time_bekreftet_tid||'', timeBekreftetSted:r.time_bekreftet_sted||'', ventendeTimer:r.ventende_timer||'', arkivert:!!r.arkivert,
+    // Fri fargevelger på cellenes tekst (Henrik 2026-12-28) - {felt: '#hex'}, tomt objekt = ingen overstyring.
+    tekstFarger: r.tekst_farger||{},
     // _db: raden FAKTISK finnes i databasen (brukt av admin-ark.js til å skille en ekte
     // rad fra en tom reserverad som bare ligger i S.adminArk i minnet til noen skriver i
     // den - se "Blank reserverad" i CLAUDE.md). Alt som kommer herfra (første innlasting

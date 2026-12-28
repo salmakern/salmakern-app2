@@ -587,6 +587,98 @@ function adminArkTickFormatter(cell) {
   return v || '';
 }
 
+// ── Fri fargevelger på cellenes tekst (Henrik 2026-12-28, "det må være mulig å kunne
+// velge mellom fargen på skriften" - etter mønster fra deres Excel-ark, der ansatte fritt
+// fargelegger celler for å flagge/markere rader). Høyreklikk på en celle åpner en liten
+// boks med en ekte nettleser-fargevelger (<input type="color"> - gir ALLE farger, ikke
+// bare noen faste, bedt om eksplisitt) og en «Fjern farge»-knapp. Lagres per rad+felt i
+// den nye kolonnen admin_ark.tekst_farger (sparsom jsonb, se migrasjonen 20261228120000).
+// Tabulator 6.3.1 har IKKE en "cellContextMenu"-kolonneopsjon (prøvd og forkastet - gir bare
+// en konsollvarsel «Invalid column definition option», ingen effekt). I stedet: ÉN delegert
+// "contextmenu"-lytter på selve tabell-containeren (koblet ÉN gang, overlever at Tabulator
+// selv ødelegger/gjenoppbygger radene sine ved hver renderAdminArk() - containeren rører vi
+// aldri). Cellens FELTNAVN finnes ikke som et DOM-attributt, så den slås opp via celle-
+// INDEKSEN i raden (samme rekkefølge som kolonnedefinisjonene, frosne kolonner inkludert -
+// bekreftet i nettleser 2026-12-28) mot row.getCells() - det gir den ekte Tabulator-
+// Cell-komponenten (getField/getRow/getElement), ikke bare DOM-elementet.
+let adminArkKontekstmenyListenerLagt = false;
+function adminArkKobleFargevalgKontekstmeny() {
+  if (adminArkKontekstmenyListenerLagt) return;
+  const container = document.getElementById('adminArkTabell');
+  if (!container) return;
+  container.addEventListener('contextmenu', e => {
+    const cellEl = e.target.closest('.tabulator-cell');
+    if (!cellEl || !adminArkTable) return;
+    const rowEl = cellEl.closest('.tabulator-row');
+    if (!rowEl) return;
+    const row = adminArkTable.getRows().find(r => r.getElement() === rowEl);
+    if (!row) return;
+    const cellerIRaden = Array.from(rowEl.children).filter(el => el.classList.contains('tabulator-cell'));
+    const idx = cellerIRaden.indexOf(cellEl);
+    const cell = idx === -1 ? null : row.getCells()[idx];
+    if (cell) adminArkApneFargevalg(e, cell);
+  });
+  adminArkKontekstmenyListenerLagt = true;
+}
+
+let adminArkFargePopup = null;
+function adminArkLukkFargePopup() {
+  if (adminArkFargePopup) { adminArkFargePopup.remove(); adminArkFargePopup = null; }
+  document.removeEventListener('mousedown', adminArkFargePopupUtenfor, true);
+}
+function adminArkFargePopupUtenfor(e) {
+  if (adminArkFargePopup && !adminArkFargePopup.contains(e.target)) adminArkLukkFargePopup();
+}
+function adminArkApneFargevalg(e, cell) {
+  e.preventDefault();
+  adminArkLukkFargePopup();
+  const felt = cell.getField ? cell.getField() : null;
+  if (!felt) return;
+  const rad = cell.getRow().getData();
+  const gjeldendeFarge = (rad.tekstFarger || {})[felt];
+  const popup = document.createElement('div');
+  popup.style.cssText = 'position:fixed;z-index:9999;background:#18181b;border:1px solid #3f3f46;border-radius:10px;padding:8px;display:flex;gap:6px;align-items:center;box-shadow:0 4px 16px #00000066';
+  const maksX = window.innerWidth - 150, maksY = window.innerHeight - 50;
+  popup.style.left = Math.min(e.clientX, maksX) + 'px';
+  popup.style.top = Math.min(e.clientY, maksY) + 'px';
+  const input = document.createElement('input');
+  input.type = 'color';
+  input.value = /^#[0-9a-f]{6}$/i.test(gjeldendeFarge||'') ? gjeldendeFarge : '#f4f4f5';
+  input.style.cssText = 'width:36px;height:30px;border:none;background:none;cursor:pointer;padding:0';
+  input.title = 'Velg farge på teksten i denne cellen';
+  input.oninput = () => adminArkSettTekstfarge(rad, felt, input.value);
+  const fjernBtn = document.createElement('button');
+  fjernBtn.type = 'button';
+  fjernBtn.className = 'btn sm';
+  fjernBtn.textContent = 'Fjern farge';
+  fjernBtn.onclick = () => { adminArkSettTekstfarge(rad, felt, null); adminArkLukkFargePopup(); };
+  popup.appendChild(input);
+  popup.appendChild(fjernBtn);
+  document.body.appendChild(popup);
+  adminArkFargePopup = popup;
+  // Neste "mousedown" (ikke denne - det er selve høyreklikket som åpnet boksen) lukker den
+  // igjen hvis man klikker utenfor. capture:true + setTimeout(0) unngår at ÅPNINGS-klikket
+  // (contextmenu-eventet fyrer før mousedown rekker unna) lukker boksen med en gang.
+  setTimeout(() => document.addEventListener('mousedown', adminArkFargePopupUtenfor, true), 0);
+}
+// farge=null fjerner overstyringen igjen (tilbake til normal temafarge).
+async function adminArkSettTekstfarge(rad, felt, farge) {
+  const nyeFarger = { ...(rad.tekstFarger || {}) };
+  if (farge) nyeFarger[felt] = farge; else delete nyeFarger[felt];
+  rad.tekstFarger = nyeFarger;
+  // Umiddelbar visuell tilbakemelding - venter ikke på en full re-rendring av arket.
+  const rowEl = cellElForFelt(rad, felt);
+  if (rowEl) rowEl.style.color = farge || '';
+  const ok = await adminArkLagreFelter(rad, { tekstFarger: nyeFarger });
+  if (!ok) renderAdminArk();
+}
+function cellElForFelt(rad, felt) {
+  if (!adminArkTable) return null;
+  const row = adminArkTable.getRows().find(r => r.getData() === rad);
+  const cell = row && row.getCell(felt);
+  return cell ? cell.getElement() : null;
+}
+
 // Tabulators layout:'fitData' bredde-tilpasning måler kun celler som faktisk er malt til
 // DOM-en - med virtuell rad-rendering (brukt for ytelse ved mange rader) er det kun
 // radene rundt synlig scroll-posisjon. Lange navn lenger ned i arket (utenfor det som var
@@ -791,6 +883,16 @@ function adminArkNesteRekkefolge() {
   return maks + 1;
 }
 
+// Gruppering (Henrik 2026-12-28, "skille mellom aktive ordre ... og når en bil er vist på
+// biltilsynet så vil den havne under alle de andre") - speiler akkurat den håndtegnede
+// streken i deres eksisterende Excel-ark ("TIMER SKIEN TRAFIKKSTASJON"): alt som ennå ikke
+// har vært Vist på biltilsynet øverst, alt som har (Vist på biltilsynet, Klar for henting,
+// Hentet) samlet under, i EGEN sortering. Løse rader (_ordreStatus null - ingen matchende
+// ordre) har ingen status å vurdere og havner alltid i den øverste, aktive gruppen, siden de
+// som regel trenger oppfølging/retting (ikke "ferdige" på noen måte).
+const ADMIN_ARK_VIST_STATUSER = new Set(['vist_biltilsyn', 'klar_henting', 'hentet']);
+function adminArkErVistGruppe(rad) { return ADMIN_ARK_VIST_STATUSER.has(rad._ordreStatus); }
+
 function adminArkByggRader() {
   const ordre = (S.ordrer||[]).filter(o => {
     if (erLeveranse(o)) return false; // Admin-arket gjelder biler (chassis), ikke leveranser
@@ -848,7 +950,8 @@ function adminArkByggRader() {
       ventendeTimer: ark?.ventendeTimer || '',
       rekkefolge: ark ? (ark.rekkefolge ?? 999999) : nesteRekkefolge++,
       _arkivert: ark?.arkivert || false,
-      _ordreStatus: o.ordreStatus
+      _ordreStatus: o.ordreStatus,
+      tekstFarger: ark?.tekstFarger || {}
     };
   });
   const loseRader = (S.adminArk||[])
@@ -884,17 +987,21 @@ function adminArkByggRader() {
       ventendeTimer: r.ventendeTimer || '',
       rekkefolge: r.rekkefolge ?? 999999,
       _arkivert: r.arkivert || false,
-      _ordreStatus: null
+      _ordreStatus: null,
+      tekstFarger: r.tekstFarger || {}
     }));
-  // Sortert etter Time bekreftet (dato+tid), tidligst øverst - IKKE lenger etter manuelt
-  // dra-og-slipp-rekkefolge (bedt om av Henrik 2026-09-18, erstatter den forrige
-  // rekkefolge-baserte sorteringen fullt ut). timeBekreftet er lagret som "YYYY-MM-DD",
-  // så ren strengsammenligning gir riktig kronologisk rekkefølge. Rader uten Time
-  // bekreftet ennå (ikke booket time hos Biltilsynet) havner sist, sortert seg imellom
-  // etter rekkefolge (samme relative rekkefølge som før, siden de ikke har en dato å
-  // sortere etter) - deretter chassisNr som siste tie-breaker.
+  // Sortert FØRST på gruppe (aktive over, Vist på biltilsynet-og-senere under - se
+  // adminArkErVistGruppe over), SÅ etter Time bekreftet (dato+tid) innad i hver gruppe,
+  // tidligst øverst - IKKE lenger etter manuelt dra-og-slipp-rekkefolge (bedt om av Henrik
+  // 2026-09-18, erstatter den forrige rekkefolge-baserte sorteringen fullt ut). timeBekreftet
+  // er lagret som "YYYY-MM-DD", så ren strengsammenligning gir riktig kronologisk rekkefølge.
+  // Rader uten Time bekreftet ennå (ikke booket time hos Biltilsynet) havner sist i SIN
+  // gruppe, sortert seg imellom etter rekkefolge (samme relative rekkefølge som før, siden
+  // de ikke har en dato å sortere etter) - deretter chassisNr som siste tie-breaker.
   return [...ordreRader, ...loseRader]
     .sort((a, b) => {
+      const gruppeA = adminArkErVistGruppe(a) ? 1 : 0, gruppeB = adminArkErVistGruppe(b) ? 1 : 0;
+      if (gruppeA !== gruppeB) return gruppeA - gruppeB;
       const harA = !!a.timeBekreftet, harB = !!b.timeBekreftet;
       if (harA !== harB) return harA ? -1 : 1;
       if (harA && harB) {
@@ -930,6 +1037,7 @@ const ADMIN_ARK_FELT_KOLONNE = {
   timeBekreftetSted: { kol: 'time_bekreftet_sted', verdi: v => v||'' },
   ventendeTimer: { kol: 'ventende_timer', verdi: v => v||'' },
   arkivert: { kol: 'arkivert', verdi: v => !!v },
+  tekstFarger: { kol: 'tekst_farger', verdi: v => v||{} },
 };
 
 // endringer er et objekt med ett eller flere felt->verdi (f.eks. {serienummer:'x'} eller
@@ -950,7 +1058,7 @@ async function adminArkLagreFelter(rad, endringer) {
   if (!ark) {
     ark = { id: 'ark_' + Date.now() + '_' + Math.random().toString(36).slice(2,7), chassisNr: rad.chassisNr||'', aar: adminArkAar, rekkefolge: adminArkNesteRekkefolge(),
       forhandler: rad._erOrdre ? '' : (rad.forhandler||''), kontaktperson: rad._erOrdre ? '' : (rad.kontaktperson||''),
-      serienummer:'', mottatt:false, papirer:'', dokumenter:false, fraktselskap:'', bestiltFrakt:false, hentetVarslet:false, utstyr:'', merknader:'', flateHypotetisk:'', timeBekreftet:'', timeBekreftetTid:'', timeBekreftetSted:'', ventendeTimer:'', arkivert:false };
+      serienummer:'', mottatt:false, papirer:'', dokumenter:false, fraktselskap:'', bestiltFrakt:false, hentetVarslet:false, utstyr:'', merknader:'', flateHypotetisk:'', timeBekreftet:'', timeBekreftetTid:'', timeBekreftetSted:'', ventendeTimer:'', arkivert:false, tekstFarger:{} };
     S.adminArk = [...(S.adminArk||[]), ark];
   }
   Object.assign(ark, endringer);
@@ -968,7 +1076,7 @@ async function adminArkLagreFelter(rad, endringer) {
       serienummer: ark.serienummer||'', mottatt: !!ark.mottatt, papirer: ark.papirer||'', dokumenter: !!ark.dokumenter,
       fraktselskap: ark.fraktselskap||'', bestilt_frakt: !!ark.bestiltFrakt, hentet_varslet: !!ark.hentetVarslet, utstyr: ark.utstyr||'',
       merknader: ark.merknader||'', flate_hypotetisk: ark.flateHypotetisk||'', time_bekreftet: ark.timeBekreftet||null,
-      time_bekreftet_tid: ark.timeBekreftetTid||'', time_bekreftet_sted: ark.timeBekreftetSted||'', ventende_timer: ark.ventendeTimer||'', arkivert: ark.arkivert };
+      time_bekreftet_tid: ark.timeBekreftetTid||'', time_bekreftet_sted: ark.timeBekreftetSted||'', ventende_timer: ark.ventendeTimer||'', arkivert: ark.arkivert, tekst_farger: ark.tekstFarger||{} };
     ({ error } = await db.from('admin_ark').upsert(payload, {onConflict:'id'}));
     if (!error) ark._db = true;
   } else {
@@ -1363,7 +1471,7 @@ function adminArkErTomRad(r) {
 // Lager én tom, ikke-lagret admin_ark-rad (S.adminArk-form) for gitt år.
 function adminArkNyTomRadObjekt() {
   return { id: 'ark_' + Date.now() + '_' + Math.random().toString(36).slice(2,7), chassisNr:'', aar: adminArkAar, rekkefolge: ADMIN_ARK_REKKEFOLGE_BUNN,
-    forhandler:'', kontaktperson:'', serienummer:'', mottatt:false, papirer:'', dokumenter:false, fraktselskap:'', bestiltFrakt:false, hentetVarslet:false, utstyr:'', merknader:'', flateHypotetisk:'', timeBekreftet:'', timeBekreftetTid:'', ventendeTimer:'', arkivert:false };
+    forhandler:'', kontaktperson:'', serienummer:'', mottatt:false, papirer:'', dokumenter:false, fraktselskap:'', bestiltFrakt:false, hentetVarslet:false, utstyr:'', merknader:'', flateHypotetisk:'', timeBekreftet:'', timeBekreftetTid:'', ventendeTimer:'', arkivert:false, tekstFarger:{} };
 }
 // Samme rad, men i visnings-formen Tabulator/adminArkByggRader() bruker (se loseRader
 // lenger ned) - trengs for å legge raden rett inn i den LEVENDE tabellen (addData) uten
@@ -1372,7 +1480,7 @@ function adminArkTomRadTilVisning(r) {
   return { _ordreId:null, _arkId:r.id, _erOrdre:false, forhandler:'', kontaktperson:'', chassisNr:'', serienummer:'',
     mottatt:false, dato:'', papirer:'', dokumenter:false, fakturertVis:'', fraktselskap:'', bestiltFrakt:false, hentetVarslet:false, utstyr:'', fullmaktVis:null, vedtakVis:null, henteklarVis:'',
     merknader:'', flateVis:'', _flateErEkte:false, timeBekreftet:'', timeBekreftetTid:'', timeBekreftetSted:'',
-    timeBekreftetVis:'', ventendeTimer:'', rekkefolge:r.rekkefolge, _arkivert:false, _ordreStatus:null };
+    timeBekreftetVis:'', ventendeTimer:'', rekkefolge:r.rekkefolge, _arkivert:false, _ordreStatus:null, tekstFarger: r.tekstFarger || {} };
 }
 
 // Sørger for at det alltid finnes minst `antall` tomme, klikkbare rader nederst i arket
@@ -1631,6 +1739,20 @@ function renderAdminArk(scrollTilBunn) {
   // tableBuilt/renderComplete under (samme to steder scroll-til-bunn gjør det, av samme grunn).
   const forrigeScrollTop = (!scrollTilBunn && adminArkTable) ? document.getElementById('adminArkTabell')?.querySelector('.tabulator-tableholder')?.scrollTop : null;
   if (adminArkTable) { adminArkTable.destroy(); adminArkTable = null; }
+  // Den FØRSTE raden i "Vist på biltilsynet og videre"-gruppen (data er allerede sortert
+  // gruppe-først over) får en oransje skillelinje over seg i rowFormatter under - samme
+  // oransje farge som selve "Vist på biltilsynet"-statusen ellers i appen (STATUSER i
+  // core.js), og samme idé som den håndtegnede streken i Henriks eksisterende Excel-ark (en
+  // ren linje, ingen tekst på selve streken der heller - se adminArkOppdaterSkjultAntall()
+  // for forklaringsteksten i verktøylinjen). Nøkkelen (ikke radens INDEKS) brukes siden
+  // rowFormatter kalles per rad uavhengig av rekkefølge på nye render. Bevisst INGEN
+  // flytende tekst-etikett på selve streken: en slik etikett som stikker opp OVER radens
+  // egen boks (negativ top) ble skåret av/dekket av raden over i Tabulators virtuelle DOM
+  // (sett i nettleser 2026-12-28, uavhengig av z-index - radene får en egen stabling per
+  // rad som ikke garanterer at en senere rad alltid tegnes over en tidligere i akkurat dette
+  // tilfellet).
+  const forsteVistRad = data.find(adminArkErVistGruppe);
+  const forsteVistNoekkel = forsteVistRad ? (forsteVistRad._ordreId || forsteVistRad._arkId) : null;
   adminArkTable = new Tabulator('#adminArkTabell', {
     data,
     layout: 'fitData',
@@ -1642,7 +1764,21 @@ function renderAdminArk(scrollTilBunn) {
     movableRows: false,
     clipboard: true,
     clipboardPasteAction: 'update',
-    placeholder: 'Ingen ordre for ' + adminArkAar
+    placeholder: 'Ingen ordre for ' + adminArkAar,
+    rowFormatter: row => {
+      const rad = row.getData();
+      const el = row.getElement();
+      const noekkel = rad._ordreId || rad._arkId;
+      el.style.borderTop = (forsteVistNoekkel && noekkel === forsteVistNoekkel) ? '3px solid #f97316' : '';
+      // Fri fargevelger per celle (Henrik 2026-12-28, se adminArkApneFargevalg).
+      const farger = rad.tekstFarger;
+      if (farger && Object.keys(farger).length) {
+        row.getCells().forEach(cell => {
+          const felt = cell.getField();
+          if (felt && farger[felt]) cell.getElement().style.color = farger[felt];
+        });
+      }
+    }
   });
 
   // Tabulator bygger radene asynkront - et snapshot tatt rett etter new Tabulator(...)
@@ -1679,6 +1815,7 @@ function renderAdminArk(scrollTilBunn) {
   adminArkTable.on('tableBuilt', () => {
     adminArkOppdaterVentendeTimerSnapshot();
     adminArkOppdaterTabellBredde();
+    adminArkKobleFargevalgKontekstmeny();
     const boksForKryss = document.getElementById('adminArkSkjulFerdigeBoks');
     if (boksForKryss) boksForKryss.checked = adminArkSkjulFerdige;
     adminArkOppdaterFilter();
