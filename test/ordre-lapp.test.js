@@ -54,6 +54,20 @@ describe('ordre-lapp: innhold', () => {
     expect(sandbox.ordreLappIdMs('noe_annet')).toBe(null);
     expect(sandbox.ordreLappIdMs(null)).toBe(null);
   });
+  it('hele forhandlernavnet får plass: brytes over inntil tre linjer, og lange navn får mindre skrift (Henrik 2026-12-28)', () => {
+    const navn = 'Bertel O. Steen Vestfold og Telemark AS Tønsberg';
+    const dok = sandbox.byggOrdreLappDokument([ordre(1762851234567, { kunde: navn })]);
+    expect(dok).toContain(navn);
+    const css = dok.match(/\.kunde\{[^}]*\}/)[0];
+    expect(css).not.toContain('nowrap');
+    expect(css).toContain('-webkit-line-clamp:3');
+    expect(sandbox.ordreLappKundeMm(navn)).toBe(2.8);
+    expect(sandbox.ordreLappKundeMm('HAS Auto AS')).toBe(2.8);
+    expect(sandbox.ordreLappKundeMm('x'.repeat(60))).toBe(2.5);
+    expect(sandbox.ordreLappKundeMm('x'.repeat(70))).toBe(2.2);
+    expect(sandbox.ordreLappKundeMm('x'.repeat(90))).toBe(2);
+    expect(sandbox.ordreLappKundeMm(null)).toBe(2.8);
+  });
   it('lappen har hele chassis.nr, kunde, merke/modell og 60 x 25 mm side', () => {
     const html = sandbox.byggOrdreLappDokument([ordre(1762851234567, { regnr: 'EL12345' })]);
     expect(html).toContain('@page{size:25mm 60mm;margin:0}'); // stående, som driverens «Continuous - 1"»

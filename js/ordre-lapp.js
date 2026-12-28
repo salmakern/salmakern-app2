@@ -39,6 +39,9 @@ function ordreLappKlarForAuto(o, naa = Date.now()) {
 }
 // Skriftstørrelse (mm) for hovedlinjen: plass til 17 tegn chassis i fet skrift på ca. 34 mm (ca. 0,68 mm per tegn per mm skrift).
 function ordreLappSkriftMm(tekst) { return Math.round(Math.min(3.4, 34 / (Math.max(1, String(tekst).length) * 0.68)) * 100) / 100; }
+// Kundenavnet (forhandleren) skal stå HELT (Henrik 2026-12-28): det brytes over inntil tre linjer. Fet 2,8 mm rommer ca. 20 tegn per linje på 34 mm;
+// lengre navn får mindre skrift, og først når heller ikke 2,0 mm holder, kuttes det med «…». Samme trinn som Lappskriver-hjelperen (versjon 9).
+function ordreLappKundeMm(navn) { const n = String(navn || '').length; return n <= 58 ? 2.8 : n <= 66 ? 2.5 : n <= 76 ? 2.2 : 2; }
 function ordreLappDato(ms) { const d = new Date(ms); return `${String(d.getDate()).padStart(2, '0')}.${String(d.getMonth() + 1).padStart(2, '0')}.${d.getFullYear()}`; }
 
 function ordreLappTekster(o) {
@@ -52,7 +55,7 @@ function ordreLappHTML(o) {
   const { hoved, info: linje3 } = ordreLappTekster(o);
   return `<div class="side"><div class="lapp"><div class="qr">${qrSvg(ordreLappUrl(o.id))}</div><div class="tekst">`
     + `<div class="hoved" style="font-size:${ordreLappSkriftMm(hoved)}mm">${esc(hoved)}</div>`
-    + `<div class="kunde">${esc(o.kunde || '')}</div>`
+    + `<div class="kunde" style="font-size:${ordreLappKundeMm(o.kunde)}mm">${esc(o.kunde || '')}</div>`
     + `<div class="info">${esc(linje3)}</div></div></div></div>`;
 }
 // Leitz-driveren beskriver rullen «Continuous - 1"» som STÅENDE: 25 mm bred (på tvers av rullen) og 2,7 m lang. En liggende side (60 x 25) fikk Edge til å snu siden, og innholdet
@@ -67,7 +70,7 @@ function byggOrdreLappDokument(ordrer) {
     .qr{width:21mm;height:21mm;flex:none}
     .tekst{flex:1;min-width:0;display:flex;flex-direction:column;gap:1.2mm}
     .hoved{font-weight:700;white-space:nowrap;line-height:1.1}
-    .kunde{font-size:2.8mm;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.15}
+    .kunde{font-size:2.8mm;font-weight:700;line-height:1.15;overflow:hidden;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3}
     .info{font-size:2.3mm;line-height:1.2;max-height:5.6mm;overflow:hidden}
   </style></head><body>${ordrer.map(ordreLappHTML).join('')}</body></html>`;
 }
